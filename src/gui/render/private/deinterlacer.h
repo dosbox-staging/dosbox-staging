@@ -112,4 +112,47 @@ private:
 	int buffer_pitch = 0;
 };
 
+inline uint32_t scale_rgb(uint32_t color, const int factor)
+{
+	// Scale RGB component values by factor/256 with rounding
+	auto scale = [&](uint32_t c) {
+		return (c * factor + 128) >> 8; // 0..255
+	};
+
+	const auto r = scale(color & 0xff);
+	const auto g = (scale((color >> 8) & 0xff) << 8);
+	const auto b = (scale((color >> 16) & 0xff) << 16);
+	return r | g | b;
+}
+
+inline int to_rgb_scale_factor_linear(const DeinterlacingStrength strength)
+{
+	using enum DeinterlacingStrength;
+
+	switch (strength) {
+	case Light: return 153;  // ~0.6x scaling
+	case Medium: return 204; // ~0.8x scaling
+	case Strong: return 230; // ~0.9x scaling
+	case Full: return 256;   // 1.0x scaling (no scaling)
+	default:
+		assertm(false, "Invalid DeinterlacingStrength value");
+		return 0;
+	}
+}
+
+inline int to_rgb_scale_factor_dot(const DeinterlacingStrength strength)
+{
+	using enum DeinterlacingStrength;
+
+	switch (strength) {
+	case Light: return 193;  // ~0.75 scaling
+	case Medium: return 234; // ~0.91 scaling
+	case Strong: return 245; // ~0.96 scaling
+	case Full: return 256;   // 1.0x scaling (no scaling)
+	default:
+		assertm(false, "Invalid DeinterlacingStrength value");
+		return 0;
+	}
+}
+
 #endif // DOSBOX_RENDER_DEINTERLACER_H
