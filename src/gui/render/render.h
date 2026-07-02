@@ -310,11 +310,23 @@ void RENDER_SetSize(const ImageInfo& image_info, const double frames_per_second)
 bool RENDER_StartUpdate();
 void RENDER_EndUpdate(bool abort);
 
-// Returns the last completed source-pixel frame as a non-owning
-// `RenderedImage`. Never returns a torn mid-scanout view -- the live
-// `render.scale.cache` is private to the scaler. `image_data` is null
-// until the first complete frame has been latched (e.g. right after a
-// video mode change); callers must check.
+// Returns the last completed source frame as a non-owning `RenderedImage`.
+// Never returns a torn mid-scanout view -- the live `render.scale.cache`
+// is private to the scaler.
+//
+// Normally the image is a view into the latched frame
+// (`render.last_complete_source`), which is never modified. When
+// deinterlacing is on and the video mode qualifies, it is instead a view
+// into the deinterlacer's internal buffer: un-doubled 32-bit BGRX, with
+// `params` adjusted to match (baked double scanning is reported as
+// `double_height`).
+//
+// `image_data` is null until the first complete frame has been latched
+// (e.g. right after a video mode change); callers must check.
+//
+// The view is only valid until the next latched frame or the next
+// deinterlaced capture. Callers that need it longer must deep-copy.
+//
 RenderedImage RENDER_GetCurrentImage();
 
 // Rescale the latched source frame at the current output dimensions and
