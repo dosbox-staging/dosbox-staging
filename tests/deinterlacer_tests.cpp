@@ -6,10 +6,13 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "misc/rendered_image.h"
 #include "misc/video.h"
+
+#include "image_compare.h"
 
 namespace {
 
@@ -657,4 +660,214 @@ TEST(DeinterlacerTest, CopyingDeinterlacePassesThroughNonFmvModes)
 
 	EXPECT_EQ(result.image_data, image.image_data);
 	EXPECT_EQ(result.params.pixel_format, PixelFormat::BGRX32_ByteArray);
+}
+
+// ----------------------------------------------------------------------------
+// Golden-image tests
+//
+// Run checked-in input frames (tests/deinterlacer_data/inputs/) through the
+// deinterlacer and compare the results against checked-in reference images
+// (tests/deinterlacer_data/expected/). See tests/deinterlacer_data/README.md
+// for the input-frame provenance and the reference regeneration workflow.
+// ----------------------------------------------------------------------------
+
+namespace {
+
+const std_fs::path DeinterlacerDataDir = "tests/deinterlacer_data";
+
+// The deinterlacer is deterministic integer math, so references must match
+// exactly
+constexpr float GoldenTolerance = 0.0f;
+
+// Load an input PNG as packed BGRX32 pixels (X byte zeroed). Returns an
+// empty vector on failure.
+std::vector<uint32_t> load_input_bgrx32(const std::string& name, int& width, int& height)
+{
+	DecodedImage decoded = {};
+	if (!decode_png(DeinterlacerDataDir / "inputs" / name, decoded)) {
+		return {};
+	}
+
+	std::vector<uint32_t> pixels(decoded.data.size());
+
+	for (size_t i = 0; i < pixels.size(); ++i) {
+		const auto& rgb = decoded.data[i];
+
+		pixels[i] = Bgrx8888(rgb.red, rgb.green, rgb.blue);
+	}
+
+	width  = decoded.width;
+	height = decoded.height;
+
+	return pixels;
+}
+
+// Repack packed BGRX32 pixels as flat RGB for image comparison (drops the
+// unused X byte)
+DecodedImage to_decoded_image(const uint32_t* pixels, const int width, const int height)
+{
+	DecodedImage out = {};
+
+	out.width  = width;
+	out.height = height;
+
+	const auto pixel_count = static_cast<size_t>(width) * height;
+	out.data.resize(pixel_count);
+
+	for (size_t i = 0; i < pixel_count; ++i) {
+		const Bgrx8888 px(pixels[i]);
+
+		out.data[i] = Rgb888(px.Red(), px.Green(), px.Blue());
+	}
+	return out;
+}
+
+DecodedImage to_decoded_image(const RenderedImage& image)
+{
+	assert(image.params.pixel_format == PixelFormat::BGRX32_ByteArray);
+	assert(image.pitch ==
+	       image.params.width * static_cast<int>(sizeof(uint32_t)));
+
+	return to_decoded_image(reinterpret_cast<const uint32_t*>(image.image_data),
+	                        image.params.width,
+	                        image.params.height);
+}
+
+} // namespace
+
+class DeinterlacerGoldenTest : public ::testing::Test {
+protected:
+	static void SetUpTestSuite()
+	{
+		remove_stale_actual_images(DeinterlacerDataDir / "expected");
+	}
+
+	static std::string ReferenceName()
+	{
+		return testing::UnitTest::GetInstance()->current_test_info()->name();
+	}
+
+	// Display-path case: load the input frame, deinterlace it in place,
+	// compare against the reference named after the test.
+	//
+	void RunDisplayPathCase(const std::string& input_name,
+	                        const VideoMode& video_mode,
+	                        const DeinterlacingStrength strength)
+	{
+		int width  = 0;
+		int height = 0;
+
+		auto pixels = load_input_bgrx32(input_name, width, height);
+		ASSERT_FALSE(pixels.empty()) << "failed to load input " << input_name;
+
+		const auto input = to_decoded_image(pixels.data(), width, height);
+		const auto image = make_bgrx32_image_view(pixels, width, height, video_mode);
+
+		Deinterlacer deinterlacer = {};
+		deinterlacer.DeinterlaceInPlace(image, strength);
+
+		const auto actual = to_decoded_image(pixels.data(), width, height);
+
+		// Guards against a silent passthrough getting blessed as a
+		// reference (e.g. the input frame's pattern not being detected)
+		EXPECT_GT(compare_pixels(input, actual), 0.0f)
+		        << "deinterlacing left the input frame unchanged";
+
+		expect_matches_reference(actual,
+		                         DeinterlacerDataDir / "expected",
+		                         ReferenceName(),
+		                         GoldenTolerance);
+	}
+
+	// Capture-path case: load the input frame, run it through the
+	// non-mutating variant, compare the un-doubled BGRX32 result against
+	// the reference named after the test.
+	//
+	void RunCapturePathCase(const std::string& input_name,
+	                        const VideoMode& video_mode,
+	                        const DeinterlacingStrength strength)
+	{
+		int width  = 0;
+		int height = 0;
+
+		auto pixels = load_input_bgrx32(input_name, width, height);
+		ASSERT_FALSE(pixels.empty()) << "failed to load input " << input_name;
+
+		const auto image = make_bgrx32_image_view(pixels, width, height, video_mode);
+
+		Deinterlacer deinterlacer = {};
+		const auto result = deinterlacer.Deinterlace(image, strength);
+
+		ASSERT_EQ(result.params.pixel_format, PixelFormat::BGRX32_ByteArray);
+		ASSERT_EQ(result.params.width, video_mode.width);
+		ASSERT_EQ(result.params.height, video_mode.height);
+
+		expect_matches_reference(to_decoded_image(result),
+		                         DeinterlacerDataDir / "expected",
+		                         ReferenceName(),
+		                         GoldenTolerance);
+	}
+};
+
+TEST_F(DeinterlacerGoldenTest, LineDisplayLight)
+{
+	RunDisplayPathCase("line-640x480.png",
+	                   make_line_fmv_video_mode(),
+	                   DeinterlacingStrength::Light);
+}
+
+TEST_F(DeinterlacerGoldenTest, LineDisplayMedium)
+{
+	RunDisplayPathCase("line-640x480.png",
+	                   make_line_fmv_video_mode(),
+	                   DeinterlacingStrength::Medium);
+}
+
+TEST_F(DeinterlacerGoldenTest, LineDisplayStrong)
+{
+	RunDisplayPathCase("line-640x480.png",
+	                   make_line_fmv_video_mode(),
+	                   DeinterlacingStrength::Strong);
+}
+
+TEST_F(DeinterlacerGoldenTest, LineDisplayFull)
+{
+	RunDisplayPathCase("line-640x480.png",
+	                   make_line_fmv_video_mode(),
+	                   DeinterlacingStrength::Full);
+}
+
+TEST_F(DeinterlacerGoldenTest, DotDisplayFull)
+{
+	// Single-scanned mode 13h frame: the 2x2 dot writer
+	RunDisplayPathCase("dot-320x200.png",
+	                   make_dot_fmv_video_mode(),
+	                   DeinterlacingStrength::Full);
+}
+
+TEST_F(DeinterlacerGoldenTest, DotDisplayDoubleScannedFull)
+{
+	// Baked double-scanned mode 13h frame (320x400 for a 320x200 video
+	// mode): the 2x4 dot writer
+	RunDisplayPathCase("dot-320x400.png",
+	                   make_dot_fmv_video_mode(),
+	                   DeinterlacingStrength::Full);
+}
+
+TEST_F(DeinterlacerGoldenTest, DotDisplayDoubledFull)
+{
+	// Width- and height-doubled mode 13h frame (640x400 for a 320x200
+	// video mode): the 4x4 dot writer
+	RunDisplayPathCase("dot-640x400.png",
+	                   make_dot_fmv_video_mode(),
+	                   DeinterlacingStrength::Full);
+}
+
+TEST_F(DeinterlacerGoldenTest, DotCaptureDoubleScannedFull)
+{
+	// The capture path un-doubles the baked double scanning: 320x400
+	// input comes out as a deinterlaced 320x200 frame
+	RunCapturePathCase("dot-320x400.png",
+	                   make_dot_fmv_video_mode(),
+	                   DeinterlacingStrength::Full);
 }
