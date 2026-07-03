@@ -226,6 +226,8 @@ bool RENDER_MaybeUploadFrame()
 	// expanded in one go
 	auto* dst = render.upload_buf.data();
 
+	const uint32_t* upload_pixels = dst;
+
 	switch (latch.src.pixel_format) {
 	case PixelFormat::Indexed8: {
 		std::array<uint32_t, NumVgaColors> palette_lut = {};
@@ -266,7 +268,15 @@ bool RENDER_MaybeUploadFrame()
 		break;
 
 	case PixelFormat::BGRX32_ByteArray:
-		copy_bgrx32(latch.pixels.data(), dst, num_pixels);
+		// Already in upload format: upload straight from the latch and
+		// skip the full-frame copy -- unless the deinterlacer needs a
+		// mutable copy in the upload buffer (it must not modify the
+		// latch).
+		if (is_deinterlacing()) {
+			copy_bgrx32(latch.pixels.data(), dst, num_pixels);
+		} else {
+			upload_pixels = latch.pixels.data();
+		}
 		break;
 
 	default:
@@ -292,7 +302,7 @@ bool RENDER_MaybeUploadFrame()
 		                                        render.deinterlacing_strength);
 	}
 
-	if (!GFX_UploadFrame(dst,
+	if (!GFX_UploadFrame(upload_pixels,
 	                     width_px,
 	                     height_px,
 	                     pitch_bytes,
