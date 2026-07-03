@@ -95,32 +95,46 @@ struct Render {
 	// Frames per second
 	double fps = 0;
 
+	// The live, in-progress source frame VGA scanout writes into (the
+	// completed counterpart is `last_complete_source`)
 	struct {
-		int cache_pitch = 0;
+		int pitch = 0;
 
-		// The row the next `RENDER_DrawLine()` call writes into `cache`
+		// The row the next `RENDER_DrawLine()` call writes into `pixels`
 		int curr_row = 0;
 
+		// Source pixels at `render.src` dimensions (baked-in VGA
+		// scaling included)
+		//
 		// std::vector guarantees 8-byte alignment in 64-bit builds
-		std::vector<uint32_t> cache = std::vector<uint32_t>(
+		//
+		std::vector<uint32_t> pixels = std::vector<uint32_t>(
 		        ScalerMaxWidth * ScalerMaxHeight);
 
-		// std::vector guarantees 8-byte alignment in 64-bit builds
-		std::vector<uint32_t> out_buf = std::vector<uint32_t>(
-		        ScalerMaxWidth * ScalerMaxHeight);
-	} scale = {};
+	} curr_source = {};
+
+	// Present-time scratch buffer the latched source frame is expanded
+	// into (32-bit BGRX pixels at source dimensions) before it's handed
+	// to the render backend
+	//
+	// std::vector guarantees 8-byte alignment in 64-bit builds
+	//
+	std::vector<uint32_t> upload_buf = std::vector<uint32_t>(
+	        ScalerMaxWidth * ScalerMaxHeight);
 
 	// Source-pixel snapshot of the last completed frame. Deep-copied from
-	// `scale.cache` in `RENDER_EndUpdate(false)` if the frame has changed
-	// (see `FrameDirtyTracker`).
+	// Source-pixel snapshot of the last completed frame. Deep-copied from
+	// `curr_source.pixels` in `RENDER_EndUpdate(false)` if the frame has
+	// changed (see `FrameDirtyTracker`).
 	//
-	// Used as a clean source for screenshots and video capture, so
-	// consumers don't read the live, possibly mid-frame `scale.cache`, and
-	// as the input for `RENDER_RescaleLastFrame()` after a pause-time
-	// recreate.
+	// Used as a clean source for present-time expansion, screenshots, and
+	// video capture, so consumers don't read the live, possibly mid-frame
+	// `curr_source.pixels`, and as the input for
+	// `RENDER_RescaleLastFrame()` after a pause-time recreate.
+	//
 	struct {
 		// std::vector guarantees 8-byte alignment in 64-bit builds
-		std::vector<uint32_t> cache = std::vector<uint32_t>(
+		std::vector<uint32_t> pixels = std::vector<uint32_t>(
 		        ScalerMaxWidth * ScalerMaxHeight);
 
 		ImageInfo src = {};
@@ -138,17 +152,19 @@ struct Render {
 		bool valid = false;
 
 		// `true` once any frame has ever been latched. *Not* reset by
-		// `RENDER_SetSize()` -- the cache lives in a fixed-size array
+		// `RENDER_SetSize()` -- the pixels live in a fixed-size array
 		// embedded in this struct, so the bytes survive that reset.
 		// `RENDER_RescaleLastFrame()` reads via this flag during
 		// pause-time recreates: with no scanout coming to repopulate
 		// the latch, the held bytes are the only source we can
 		// redraw the frame from.
 		bool populated = false;
+
 	} last_complete_source = {};
 
-	// Tracks whether the source cache has changed since the last latched
-	// frame, and whether the render backend has the last latched frame.
+	// Tracks whether the current source frame has changed since the last
+	// latched frame, and whether the render backend has the last latched
+	// frame.
 	FrameDirtyTracker frame_dirty = {};
 
 	std::array<Rgb888, NumVgaColors> palette = {};
@@ -324,7 +340,7 @@ bool RENDER_MaybeUploadFrame();
 
 // Returns the last completed source frame as a non-owning `RenderedImage`.
 // Never returns a torn mid-scanout view, unlike reading the live
-// `render.scale.cache` directly.
+// `render.curr_source.pixels` directly.
 //
 // Normally the image is a view into the latched frame
 // (`render.last_complete_source`), which is never modified. When

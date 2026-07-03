@@ -71,13 +71,14 @@
 //   ReelMagic is active, the ReelMagic module intercepts the draw line call
 //   and insert data from the decoded MPEG stream into the line buffer.
 //
-// - `RENDER_DrawLine()` compares the scanline to the same line of the previous
-//   frame in the source cache, and only copies it into the cache if it has
-//   changed. The pixel data stays in its original pixel format at this point.
+// - `RENDER_DrawLine()` compares the scanline to the same line of the current
+//   source frame, which still contains the line from the previous frame at
+//   this point, and only overwrites it if it has changed. The pixel data stays
+//   in its original pixel format.
 //
 // - At the end of the scanout, `RENDER_EndUpdate()` takes a snapshot of the
-//   source cache if any of the lines have changed. This is called "latching"
-//   the frame.
+//   current source frame if any of the lines have changed. This is called
+//   "latching" the frame.
 //
 // - When it's time to present the frame, `RENDER_MaybeUploadFrame()` converts
 //   the whole latched frame to 32-bit BGRX32 pixels and passes it to the

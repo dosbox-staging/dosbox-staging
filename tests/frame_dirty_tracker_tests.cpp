@@ -30,8 +30,8 @@ TEST(FrameDirtyTracker, LineOrPaletteChangeMarksDirty)
 TEST(FrameDirtyTracker, DirtySurvivesAbortedScanouts)
 {
 	// There is deliberately NO method to call for an aborted scanout: its
-	// lines are already in the source cache, so the frame must stay dirty
-	// until a completed frame is latched.
+	// lines are already in the current source frame, so the frame must stay
+	// dirty until a completed frame is latched.
 	FrameDirtyTracker tracker = {};
 
 	tracker.MarkDirty();
