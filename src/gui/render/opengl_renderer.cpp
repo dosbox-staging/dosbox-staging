@@ -370,8 +370,14 @@ void OpenGlRenderer::MaybeUpdateRenderSize(const int new_render_width_px,
 
 	RecreateInputTexture();
 
+	// The input texture still holds CPU-doubled Rendered-dimension
+	// pixels, so no additional doubling is requested from the pipeline.
+	// The real doubling flags get passed once uploads switch to source
+	// dimensions.
 	shader_pipeline->NotifyRenderSizeChanged(input_texture.width,
 	                                         input_texture.height,
+	                                         false,
+	                                         false,
 	                                         input_texture.texture);
 }
 
