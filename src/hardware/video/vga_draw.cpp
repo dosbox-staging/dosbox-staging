@@ -14,7 +14,6 @@
 
 #include "gui/common.h"
 #include "gui/render/render.h"
-#include "gui/render/scaler/scalers.h"
 #include "hardware/pic.h"
 #include "hardware/video/reelmagic/reelmagic.h"
 #include "ints/int10.h"
@@ -72,26 +71,24 @@
 //   ReelMagic is active, the ReelMagic module intercepts the draw line call
 //   and insert data from the decoded MPEG stream into the line buffer.
 //
-// - Note that `RENDER_DrawLine()` is *not* a static function but a function
-//   pointer set up in `render.cpp`. There's some scaler cache management
-//   trickery going on there with the various line handlers, but the main path
-//   is setting `RENDER_DrawLine()` to a line handler function of one of the
-//   scalers (in `render_reset()`). We've only kept the simple scalers that
-//   can only convert internal scanline data stored in arbitrary internal
-//   pixel formats to 32-bit BGRX32 pixels, and optionally perform width
-//   doubling (at the pixel level) and/or line doubling (at the line level).
+// - `RENDER_DrawLine()` compares the scanline to the same line of the previous
+//   frame in the source cache, and only copies it into the cache if it has
+//   changed. The pixel data stays in its original pixel format at this point.
 //
-// - The resulting BGRX32 scanline output by the scalers is then written to
-//   the memory area that the OpenGL and SDL render backends use to update the
-//   textures representing the emulated video output. The scalers use an
-//   internal line cache to only do the pixel conversion and optional
-//   width/height doubling on scanlines that have actually changed since the
-//   last frame. This is still very much worth it even on modern hardware as
-//   many DOS games run at fairly low frame rates (often below 15-20 FPS or
-//   much lower) and don't even redraw the whole screen. The scaler cache can
-//   result in a ~10-30x performance increase in typical RPG, adventure, and
-//   strategy games with mostly static graphics and infrequent screen updated
-//   (~3% constant CPU usage vs 0.1-0.3% in typical non-fast-paced games).
+// - At the end of the scanout, `RENDER_EndUpdate()` takes a snapshot of the
+//   source cache if any of the lines have changed. This is called "latching"
+//   the frame.
+//
+// - When it's time to present the frame, `RENDER_MaybeUploadFrame()` converts
+//   the whole latched frame to 32-bit BGRX32 pixels and passes it to the
+//   OpenGL or SDL render backend. The backend updates the texture representing
+//   the emulated video output, and performs the optional width and/or height
+//   doubling.
+//
+// - Frames that haven't changed are not latched, converted, or uploaded again.
+//   This is still very much worth it even on modern hardware as many DOS games
+//   run at fairly low frame rates (often below 15-20 FPS or much lower). See
+//   `FrameDirtyTracker` for the details.
 //
 
 // #define DEBUG_VGA_DRAW
@@ -2331,15 +2328,15 @@ ImageInfo setup_drawing()
 	uint32_t render_width  = 0;
 	uint32_t render_height = 0;
 
-	// If true, the rendered image will be doubled horizontally post-render
-	// via a scaler. This is done to achieve a (mostly) constant "emulated
-	// dot pitch" for CRT shaders (or, to be more exact, to avoid the dot
-	// pitch falling too low for less than ~640 pixel wide modes).
+	// If true, the rendered image will be doubled horizontally post-render.
+	// This is done to achieve a (mostly) constant "emulated dot pitch" for
+	// CRT shaders (or, to be more exact, to avoid the dot pitch falling too
+	// low for less than ~640 pixel wide modes).
 	bool double_width = false;
 
 	// If true, the rendered image will be doubled vertically post-render
-	// via a scaler (to fake double scanning for CGA modes on VGA, and for
-	// double-scanned VESA modes).
+	// (to fake double scanning for CGA modes on VGA, and for double-scanned
+	// VESA modes).
 	bool double_height = false;
 
 	// If true, we're rendering a double-scanned VGA mode as single-scanned
@@ -2547,7 +2544,7 @@ ImageInfo setup_drawing()
 		// render twice as many rows) for the M_VGA modes and M_EGA
 		// modes on emulated VGA adapters only; for everything else, we
 		// "fake double-scan" on VGA (render single-scanned, then double
-		// the image vertically with a scaler).
+		// the image vertically post-render).
 
 		if (video_mode.is_double_scanned_mode) {
 			video_mode.height = vert_end / 2;
@@ -2658,7 +2655,7 @@ ImageInfo setup_drawing()
 			// modes and M_EGA modes on emulated VGA adapters only;
 			// for everything else, we "fake double-scan" on VGA
 			// (render single-scanned, then double the image
-			// vertically with a scaler).
+			// vertically post-render).
 			//
 			const auto num_scanline_repeats =
 			        vga.crtc.maximum_scan_line.maximum_scan_line;

@@ -7,15 +7,13 @@
 #include <cstdint>
 
 // Batch row converters from the VGA-emitted pixel formats to 32-bit BGRX
-// pixels (byte order B, G, R, X). They replace the scanout-time scaler's
-// macro-generated per-format conversions with bit-identical output.
+// pixels (byte order B, G, R, X).
 //
 // Each function converts `num_pixels` pixels from `src` into `dst`. Source
 // rows are tightly packed (no padding bytes between pixels).
 
 // Builds one palette LUT entry for `expand_indexed8_to_bgrx32()`. The unused
-// X byte is set to 255, matching what `GFX_MakePixel()` produced for the
-// legacy scaler's palette LUT.
+// X byte is set to 255.
 constexpr uint32_t make_bgrx32_palette_entry(const uint8_t red, const uint8_t green,
                                              const uint8_t blue)
 {

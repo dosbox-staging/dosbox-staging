@@ -17,17 +17,6 @@
 // must be included after dosbox_config.h
 #include <SDL3/SDL.h>
 
-class SdlSurface {
-
-public:
-	void LockSurface();
-	void UnlockSurface();
-	SDL_Surface* surface = nullptr;
-
-private:
-	bool is_locked = false;
-};
-
 class SdlRenderer : public RenderBackend {
 
 public:
@@ -66,10 +55,6 @@ public:
 	                 const bool double_width, const bool double_height,
 	                 const VideoMode& video_mode) override;
 
-	void StartFrame(uint32_t*& pixels_out, int& pitch_out) override;
-	void EndFrame() override;
-
-	void PrepareFrame() override;
 	void PresentFrame() override;
 
 	void SetVsync(const bool is_enabled) override;
@@ -80,9 +65,6 @@ public:
 	void SetDeditheringStrength(const float strength) override;
 
 	RenderedImage ReadPixelsPostShader(const DosBox::Rect output_rect_px) override;
-
-	uint32_t MakePixel(const uint8_t red, const uint8_t green,
-	                   const uint8_t blue) override;
 
 	// prevent copying
 	SdlRenderer(const SdlRenderer&) = delete;
@@ -98,21 +80,6 @@ private:
 
 	SDL_Window* window     = {};
 	SDL_Renderer* renderer = {};
-
-	// The current framebuffer we render the emulated video output into
-	// (contains the "work-in-progress" next frame).
-	//
-	// The framebuffers contain 32-bit pixel data stored as a sequence of
-	// four packed 8-bit values in BGRX byte order (that's in memory order,
-	// so byte N is B, byte N+1 is G, byte N+2 is R).
-	//
-	SdlSurface curr_framebuf = {};
-
-	// Contains the last fully rendered frame, waiting to be presented.
-	SdlSurface last_framebuf = {};
-
-	// True if the last framebuffer has been updated since the last present
-	bool last_framebuf_dirty = false;
 
 	SDL_Texture* texture = {};
 

@@ -237,12 +237,12 @@ struct ImageInfo {
 	// to optional height-doubling).
 	int height = 0;
 
-	// If true, the final image should be doubled horizontally via a scaler
-	// before outputting it (e.g. to achieve pixel-doubling).
+	// If true, the final image should be doubled horizontally before
+	// outputting it (e.g. to achieve pixel-doubling).
 	bool double_width = false;
 
-	// If true, the final image should be doubled vertically via a scaler
-	// before outputting it (e.g. to achieve fake double-scanning).
+	// If true, the final image should be doubled vertically before
+	// outputting it (e.g. to achieve fake double-scanning).
 	bool double_height = false;
 
 	// If true, we're dealing with a double-scanned VGA mode that was

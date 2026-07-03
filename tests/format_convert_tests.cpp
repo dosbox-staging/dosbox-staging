@@ -16,8 +16,6 @@ namespace {
 
 TEST(FormatConvert, MakeBgrx32PaletteEntrySetsXTo255)
 {
-	// X = 255 matches what `GFX_MakePixel()` produced for the legacy
-	// scaler's palette LUT
 	EXPECT_EQ(make_bgrx32_palette_entry(0, 0, 0), 0xff000000u);
 	EXPECT_EQ(make_bgrx32_palette_entry(255, 0, 0), 0xffff0000u);
 	EXPECT_EQ(make_bgrx32_palette_entry(0, 255, 0), 0xff00ff00u);
@@ -160,8 +158,7 @@ TEST(FormatConvert, ExpandBgrx32RowDoublesEachPixel)
 
 TEST(FormatConvert, OddPixelCountsConvertEveryPixel)
 {
-	// The legacy scaler processed pixels in groups; the expanders must
-	// handle any count exactly
+	// The expanders must handle any pixel count exactly
 	constexpr auto NumPixels = 7;
 
 	std::array<uint32_t, 256> lut = {};
