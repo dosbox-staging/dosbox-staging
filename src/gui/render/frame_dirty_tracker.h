@@ -4,6 +4,17 @@
 #ifndef DOSBOX_RENDER_FRAME_DIRTY_TRACKER_H
 #define DOSBOX_RENDER_FRAME_DIRTY_TRACKER_H
 
+#include <algorithm>
+#include <limits>
+
+// A range of frame rows, inclusive on both ends. `last` is set to
+// `FrameDirtyTracker::WholeFrameRows` when the whole frame is affected, so
+// always clamp it to the height of the frame.
+struct RowSpan {
+	int first = 0;
+	int last  = 0;
+};
+
 // Keeps track of what needs to be updated when the emulated video output
 // changes, so we don't copy and upload identical frames over and over again.
 //
@@ -35,6 +46,17 @@
 //     frame yet (2 -> 3 is due). Check this before presenting a frame, and
 //     call `MarkUploaded()` after a successful upload.
 //
+// The tracker also tells you which rows need to be copied, so small changes
+// (e.g., a blinking text mode cursor) don't require processing the whole frame:
+//
+//   - `GetDirtyRowSpan()` -- The rows that have changed since the last latched
+//     frame. The span grows with every changed row until the frame is latched.
+//
+//   - `GetPendingUploadRowSpan()` -- The rows the render backend doesn't have
+//     yet. Latching a frame adds its dirty rows to this span, and uploading
+//     clears it. If several frames are latched before the next upload, the span
+//     covers the changes of all of them.
+//
 // Aborted scanouts need no special handling: don't latch the frame and don't
 // call anything on the tracker. It's important that the frame stays dirty in
 // this case. The lines drawn before the abort are already in the current
@@ -45,9 +67,17 @@
 //
 class FrameDirtyTracker {
 public:
+	static constexpr int WholeFrameRows = std::numeric_limits<int>::max();
+
 	bool IsDirty() const
 	{
 		return is_dirty;
+	}
+
+	// Only meaningful if `IsDirty()` is true.
+	RowSpan GetDirtyRowSpan() const
+	{
+		return dirty_span;
 	}
 
 	bool IsUploadPending() const
@@ -55,11 +85,27 @@ public:
 		return is_upload_pending;
 	}
 
-	// Call when a line of the current source frame or the palette has
-	// changed.
-	void MarkDirty()
+	// Only meaningful if `IsUploadPending()` is true.
+	RowSpan GetPendingUploadRowSpan() const
+	{
+		return pending_upload_span;
+	}
+
+	// Call when a row of the current source frame has changed.
+	void MarkRowDirty(const int row)
 	{
 		is_dirty = true;
+
+		dirty_span.first = std::min(dirty_span.first, row);
+		dirty_span.last  = std::max(dirty_span.last, row);
+	}
+
+	// Call when something has changed that can affect the whole frame
+	// (e.g., the palette in indexed colour modes).
+	void MarkDirty()
+	{
+		is_dirty   = true;
+		dirty_span = {0, WholeFrameRows};
 	}
 
 	// Call after latching a completed frame.
@@ -67,12 +113,21 @@ public:
 	{
 		is_dirty          = false;
 		is_upload_pending = true;
+
+		pending_upload_span.first = std::min(pending_upload_span.first,
+		                                     dirty_span.first);
+
+		pending_upload_span.last = std::max(pending_upload_span.last,
+		                                    dirty_span.last);
+
+		dirty_span = EmptySpan;
 	}
 
 	// Call after the render backend has uploaded the latched frame.
 	void MarkUploaded()
 	{
-		is_upload_pending = false;
+		is_upload_pending   = false;
+		pending_upload_span = EmptySpan;
 	}
 
 	// Call when the frame must be redrawn even if its content hasn't
@@ -84,11 +139,21 @@ public:
 	{
 		is_dirty          = true;
 		is_upload_pending = true;
+
+		dirty_span          = {0, WholeFrameRows};
+		pending_upload_span = {0, WholeFrameRows};
 	}
 
 private:
+	// `first` is greater than `last`, so the first marked row always starts
+	// a new span
+	static constexpr RowSpan EmptySpan = {WholeFrameRows, -1};
+
 	bool is_dirty          = false;
 	bool is_upload_pending = false;
+
+	RowSpan dirty_span          = EmptySpan;
+	RowSpan pending_upload_span = EmptySpan;
 };
 
 #endif // DOSBOX_RENDER_FRAME_DIRTY_TRACKER_H
