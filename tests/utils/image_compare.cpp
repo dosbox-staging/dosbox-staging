@@ -345,24 +345,17 @@ void expect_matches_reference(const DecodedImage& actual,
 	EXPECT_LE(diff, tolerance);
 }
 
-void remove_stale_actual_images(const std_fs::path& expected_dir)
+void remove_stale_actual_image(const std_fs::path& expected_dir,
+                               const std::string& reference_name)
 {
-	// Nothing to clean up if the directory doesn't exist yet.
-	std::error_code ec;
-	if (!std_fs::is_directory(expected_dir, ec)) {
-		return;
-	}
-
 	// Reference image naming
-	constexpr auto ActualSuffix = "-ACTUAL.png";
+	constexpr auto ReferenceExtension = ".png";
+	constexpr auto ActualSuffix       = "-ACTUAL.png";
 
-	// Delete leftover "-ACTUAL.png" files from earlier failing runs.
-	for (const auto& entry : std_fs::directory_iterator(expected_dir, ec)) {
-		if (!entry.is_regular_file()) {
-			continue;
-		}
-		if (entry.path().filename().string().ends_with(ActualSuffix)) {
-			std_fs::remove(entry.path(), ec);
-		}
-	}
+	const auto actual_path = expected_dir /
+	                         (reference_name + ReferenceExtension + ActualSuffix);
+
+	// A missing file or directory is fine
+	std::error_code ec;
+	std_fs::remove(actual_path, ec);
 }

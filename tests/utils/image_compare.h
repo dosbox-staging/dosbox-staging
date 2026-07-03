@@ -58,10 +58,12 @@ void expect_matches_reference(const DecodedImage& actual,
                               const std::string& reference_name,
                               const float tolerance);
 
-// Wipe stale `-ACTUAL.png` images from a prior run. Call it from the test
-// suite's `SetUpTestSuite()`; without this, an old failing test's actual
-// images hang around in `expected/` confusing inspection after a later pass.
+// Remove the `-ACTUAL.png` image a prior run left for `reference_name`, so it
+// doesn't confuse inspection after a later pass. Call it from the fixture's
+// `SetUp()`. Other references' images are kept, as they may belong to tests
+// running in other processes.
 //
-void remove_stale_actual_images(const std_fs::path& expected_dir);
+void remove_stale_actual_image(const std_fs::path& expected_dir,
+                               const std::string& reference_name);
 
 #endif // DOSBOX_TESTS_IMAGE_COMPARE_H
