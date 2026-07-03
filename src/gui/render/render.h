@@ -26,13 +26,13 @@
 // rely on reading past the end of a row; the padding survives purely as
 // buffer-sizing capacity.
 
-// Make sure `ScalerMaxWidth` remains a multiple of 8
-constexpr int ScalerWidthExtraPadding = 8 * 5;
+// Make sure `RenderMaxWidth` remains a multiple of 8
+constexpr int RenderWidthExtraPadding = 8 * 5;
 
 // Sized to accommodate custom VESA resolutions of up to 1920x1440 (see the
 // 'vesa_custom_resolution' config setting)
-constexpr int ScalerMaxWidth  = 1920 + ScalerWidthExtraPadding;
-constexpr int ScalerMaxHeight = 1440;
+constexpr int RenderMaxWidth  = 1920 + RenderWidthExtraPadding;
+constexpr int RenderMaxHeight = 1440;
 
 enum class ViewportMode { Fit, Relative };
 
@@ -105,22 +105,20 @@ struct Render {
 
 		// Source pixels at `render.src` dimensions (baked-in VGA
 		// scaling included)
-		//
 		// std::vector guarantees 8-byte alignment in 64-bit builds
 		//
 		std::vector<uint32_t> pixels = std::vector<uint32_t>(
-		        ScalerMaxWidth * ScalerMaxHeight);
+		        RenderMaxWidth * RenderMaxHeight);
 
 	} curr_source = {};
 
 	// Present-time scratch buffer the latched source frame is expanded
 	// into (32-bit BGRX pixels at source dimensions) before it's handed
 	// to the render backend
-	//
 	// std::vector guarantees 8-byte alignment in 64-bit builds
 	//
 	std::vector<uint32_t> upload_buf = std::vector<uint32_t>(
-	        ScalerMaxWidth * ScalerMaxHeight);
+	        RenderMaxWidth * RenderMaxHeight);
 
 	// Source-pixel snapshot of the last completed frame. Deep-copied from
 	// Source-pixel snapshot of the last completed frame. Deep-copied from
@@ -135,7 +133,7 @@ struct Render {
 	struct {
 		// std::vector guarantees 8-byte alignment in 64-bit builds
 		std::vector<uint32_t> pixels = std::vector<uint32_t>(
-		        ScalerMaxWidth * ScalerMaxHeight);
+		        RenderMaxWidth * RenderMaxHeight);
 
 		ImageInfo src = {};
 
