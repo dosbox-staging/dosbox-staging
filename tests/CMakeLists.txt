@@ -21,6 +21,7 @@ add_executable(dosbox_tests
     drive_cache_tests.cpp
     drives_tests.cpp
     format_convert_tests.cpp
+    frame_dirty_tracker_tests.cpp
     fraction_tests.cpp
     fs_utils_tests.cpp
     i8042_wide_read_tests.cpp

@@ -14,6 +14,7 @@
 
 #include "private/deinterlacer.h"
 
+#include "gui/render/frame_dirty_tracker.h"
 #include "gui/render/scaler/scalers.h"
 #include "hardware/video/vga.h"
 #include "utils/fraction.h"
@@ -152,6 +153,11 @@ struct Render {
 		// replay through the freshly-configured scaler.
 		bool populated = false;
 	} last_complete_source = {};
+
+	// Tracks live-frame-vs-latch dirtiness and the latch/upload
+	// generations. Tracking only for now: it mirrors what the legacy
+	// change detection decides but controls nothing yet.
+	FrameDirtyTracker frame_dirty = {};
 
 	RenderPalette palette = {};
 
