@@ -61,6 +61,11 @@ public:
 	std::string GetCurrentSymbolicShaderDescriptor() override;
 	ShaderDescriptor GetCurrentShaderDescriptor() override;
 
+	void UploadFrame(const uint32_t* pixels, const int width_px,
+	                 const int height_px, const int pitch_bytes,
+	                 const bool double_width, const bool double_height,
+	                 const VideoMode& video_mode) override;
+
 	void StartFrame(uint32_t*& pixels_out, int& pitch_out) override;
 	void EndFrame() override;
 
@@ -86,6 +91,8 @@ public:
 
 private:
 	bool InitRenderer(const std::string& render_driver);
+
+	void MaybeRecreateTexture(const int width_px, const int height_px);
 
 	SDL_WindowFlags OpenGlDriverCrashWorkaround(const std::string_view render_driver) const;
 
