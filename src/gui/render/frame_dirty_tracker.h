@@ -10,10 +10,10 @@
 // Every frame goes through three stages on its way to the screen, and each
 // stage has its own copy of the frame:
 //
-//   1. Source cache (`Render::scale.cache`) -- The scaler's line cache, used
-//      for detecting changed lines. It's filled line by line during scanout,
-//      so while a scanout is in progress, it contains a mix of lines from the
-//      new and the previous frame.
+//   1. Source cache (`Render::scale.cache`) -- The emulated video card draws
+//      into this line by line during scanout via `RENDER_DrawLine()`. While a
+//      scanout is in progress, it contains a mix of lines from the new and
+//      the previous frame.
 //
 //   2. Latched frame (`Render::last_complete_source`) -- A snapshot of the
 //      source cache and the palette taken at the end of a completed scanout
@@ -21,7 +21,8 @@
 //      This is always a complete frame, so it's safe to read at any time.
 //
 //   3. Uploaded frame -- The render backend's own copy of the latched frame
-//      (e.g., an OpenGL texture). This is what's shown on the screen.
+//      (e.g., an OpenGL texture), updated in `RENDER_MaybeUploadFrame()`.
+//      This is what's shown on the screen.
 //
 // The tracker tells you which of the two copy operations are due:
 //
@@ -32,9 +33,6 @@
 //   - `IsUploadPending()` -- The render backend doesn't have the last latched
 //     frame yet (2 -> 3 is due). Check this before presenting a frame, and
 //     call `MarkUploaded()` after a successful upload.
-//
-// The upload side is not in use yet; for now, it's the scaler that updates the
-// render backend's copy of the frame.
 //
 // Aborted scanouts need no special handling: don't latch the frame and don't
 // call anything on the tracker. It's important that the frame stays dirty in

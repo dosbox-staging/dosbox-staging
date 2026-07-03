@@ -120,8 +120,8 @@ struct Render {
 	} scale = {};
 
 	// Source-pixel snapshot of the last completed frame. Deep-copied from
-	// `scale.cache` at the end of every successful
-	// `RENDER_EndUpdate(false)`.
+	// `scale.cache` in `RENDER_EndUpdate(false)` if the frame has changed
+	// (see `FrameDirtyTracker`).
 	//
 	// Used as a clean source for screenshots and video capture, so
 	// consumers don't read the live, possibly mid-frame `scale.cache`, and
@@ -157,17 +157,12 @@ struct Render {
 
 	// Tracks whether the source cache has changed since the last latched
 	// frame, and whether the render backend has the last latched frame.
-	// Tracking only for now: it mirrors what the legacy change detection
-	// decides but controls nothing yet.
 	FrameDirtyTracker frame_dirty = {};
 
 	RenderPalette palette = {};
 
-	uint32_t* dest = nullptr;
-
 	bool active             = false;
 	bool render_in_progress = false;
-	bool updating_frame     = false;
 
 	AspectRatioCorrectionMode aspect_ratio_correction_mode = {};
 	IntegerScalingMode integer_scaling_mode                = {};
@@ -317,6 +312,12 @@ void RENDER_SetSize(const ImageInfo& image_info, const double frames_per_second)
 
 bool RENDER_StartUpdate();
 void RENDER_EndUpdate(bool abort);
+
+// Expand the latched source frame to 32-bit BGRX and hand it to the render
+// backend. Called from the present path; the expansion and upload only run
+// when the backend doesn't have the last latched frame yet (see
+// `FrameDirtyTracker`).
+void RENDER_MaybeUploadFrame();
 
 // Returns the last completed source frame as a non-owning `RenderedImage`.
 // Never returns a torn mid-scanout view -- the live `render.scale.cache`

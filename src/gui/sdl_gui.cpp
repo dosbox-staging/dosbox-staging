@@ -1230,6 +1230,21 @@ bool GFX_StartUpdate(uint32_t*& pixels, int& pitch)
 	return true;
 }
 
+void GFX_UploadFrame(const uint32_t* pixels, const int width_px, const int height_px,
+                     const int pitch_bytes, const bool double_width,
+                     const bool double_height, const VideoMode& video_mode)
+{
+	assert(sdl.renderer);
+
+	sdl.renderer->UploadFrame(pixels,
+	                          width_px,
+	                          height_px,
+	                          pitch_bytes,
+	                          double_width,
+	                          double_height,
+	                          video_mode);
+}
+
 // Called at the end of each frame at the emulated DOS rate, *regardless* of
 // whether contents of the framebuffer have changed or not compared to the
 // prevoius frame.
@@ -2598,6 +2613,10 @@ void GFX_MaybePresentFrame()
 	if (force_present || (curr_frame_time_us >= present_window_start_us)) {
 
 		if (sdl.draw.active) {
+			// Expand and upload the latched source frame first if
+			// it's newer than the backend's copy
+			RENDER_MaybeUploadFrame();
+
 			sdl.renderer->PrepareFrame();
 			sdl.renderer->PresentFrame();
 		}
@@ -3070,4 +3089,3 @@ void GFX_Quit()
 	SDL_Quit();
 #endif
 }
-
