@@ -57,12 +57,11 @@ static void tandy_dac_evict(Section*);
 class TandyPSG {
 public:
 	TandyPSG(const ConfigProfile config_profile, const bool is_dac_enabled,
-	         const std::string& fadeout_choice,
-	         const std::string& filter_choice);
+	         const std::string& fadeout_prefs, const std::string& filter_prefs);
 	~TandyPSG();
 
-	void SetFadeOut(const std::string& fadeout_choice);
-	void SetFilter(const std::string& filter_choice);
+	void SetFadeOut(const std::string& fadeout_prefs);
+	void SetFilter(const std::string& filter_prefs);
 
 private:
 	TandyPSG()                           = delete;
@@ -120,18 +119,18 @@ static void setup_filter(MixerChannelPtr& channel, const bool filter_enabled)
 }
 
 static void apply_filter_setting(MixerChannelPtr& channel,
-                                 const std::string& filter_choice,
+                                 const std::string& filter_prefs,
                                  const char* channel_name, const char* setting_name)
 {
-	if (const auto maybe_bool = parse_bool_setting(filter_choice)) {
+	if (const auto maybe_bool = parse_bool_setting(filter_prefs)) {
 		setup_filter(channel, *maybe_bool);
 
-	} else if (!channel->TryParseAndSetCustomFilter(filter_choice)) {
+	} else if (!channel->TryParseAndSetCustomFilter(filter_prefs)) {
 		NOTIFY_DisplayWarning(Notification::Source::Console,
 		                      channel_name,
 		                      "PROGRAM_CONFIG_INVALID_SETTING",
 		                      setting_name,
-		                      filter_choice.c_str(),
+		                      filter_prefs.c_str(),
 		                      "on");
 
 		constexpr auto FilterEnabled = true;
@@ -140,7 +139,7 @@ static void apply_filter_setting(MixerChannelPtr& channel,
 	}
 }
 
-TandyDAC::TandyDAC(const ConfigProfile config_profile, const std::string& filter_choice)
+TandyDAC::TandyDAC(const ConfigProfile config_profile, const std::string& filter_prefs)
 {
 	assert(config_profile != ConfigProfile::SoundCardRemoved);
 
@@ -175,7 +174,7 @@ TandyDAC::TandyDAC(const ConfigProfile config_profile, const std::string& filter
 	channel->SetResampleMethod(ResampleMethod::ZeroOrderHoldAndResample);
 
 	// Set up DAC filters
-	SetFilter(filter_choice);
+	SetFilter(filter_prefs);
 
 	// Register DAC per-port read handlers
 	const auto reader = std::bind_front(&TandyDAC::ReadFromPort, this);
@@ -204,9 +203,9 @@ TandyDAC::TandyDAC(const ConfigProfile config_profile, const std::string& filter
 	MIXER_UnlockMixerThread();
 }
 
-void TandyDAC::SetFilter(const std::string& filter_choice)
+void TandyDAC::SetFilter(const std::string& filter_prefs)
 {
-	apply_filter_setting(channel, filter_choice, ChannelName::TandyDac, "tandy_dac_filter");
+	apply_filter_setting(channel, filter_prefs, ChannelName::TandyDac, "tandy_dac_filter");
 }
 
 TandyDAC::~TandyDAC()
@@ -434,9 +433,8 @@ void TandyDAC::PicCallback(const int requested)
 	}
 }
 
-TandyPSG::TandyPSG(const ConfigProfile config_profile,
-                   const bool is_dac_enabled, const std::string& fadeout_choice,
-                   const std::string& filter_choice)
+TandyPSG::TandyPSG(const ConfigProfile config_profile, const bool is_dac_enabled,
+                   const std::string& fadeout_prefs, const std::string& filter_prefs)
 {
 	assert(config_profile != ConfigProfile::SoundCardRemoved);
 
@@ -480,10 +478,10 @@ TandyPSG::TandyPSG(const ConfigProfile config_profile,
 	                            ChannelFeature::Synthesizer});
 
 	// Setup fadeout
-	SetFadeOut(fadeout_choice);
+	SetFadeOut(fadeout_prefs);
 
 	// Set up PSG filters
-	SetFilter(filter_choice);
+	SetFilter(filter_prefs);
 
 	// Configure and start the MAME device
 	dsi = static_cast<device_sound_interface*>(device.get());
@@ -500,18 +498,18 @@ TandyPSG::TandyPSG(const ConfigProfile config_profile,
 	MIXER_UnlockMixerThread();
 }
 
-void TandyPSG::SetFadeOut(const std::string& fadeout_choice)
+void TandyPSG::SetFadeOut(const std::string& fadeout_prefs)
 {
 	// On failure the channel has already disabled the fade-out and
 	// notified the user
-	if (!channel->ConfigureFadeOut(fadeout_choice)) {
+	if (!channel->ConfigureFadeOut(fadeout_prefs)) {
 		set_section_property_value("speaker", "tandy_fadeout", "off");
 	}
 }
 
-void TandyPSG::SetFilter(const std::string& filter_choice)
+void TandyPSG::SetFilter(const std::string& filter_prefs)
 {
-	apply_filter_setting(channel, filter_choice, ChannelName::TandyPsg, "tandy_filter");
+	apply_filter_setting(channel, filter_prefs, ChannelName::TandyPsg, "tandy_filter");
 }
 
 TandyPSG::~TandyPSG()
