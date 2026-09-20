@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText:  2002-2024 The DOSBox Team
+// SPDX-FileCopyrightText:  2002-2026 The DOSBox Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "opl.h"
@@ -230,7 +230,7 @@ bool OplChip::Write(const io_port_t reg, const uint8_t val)
 uint8_t OplChip::Read()
 {
 	const auto time = PIC_FullIndex();
-	uint8_t ret = 0;
+	uint8_t ret     = 0;
 
 	// Overflow won't be set if a channel is masked
 	if (timer0.Update(time)) {
@@ -307,6 +307,7 @@ void Opl::WriteReg(const io_port_t selected_reg, const uint8_t val)
 {
 	if (opl.mode == OplMode::Esfm) {
 		ESFM_write_reg_buffered_fast(&esfm.chip, selected_reg, val);
+
 	} else if (opl.mode == OplMode::Cqm) {
 		CQM_WriteRegBuffered(&cqm.chip, selected_reg, val);
 		// Keep host-side OPL3-mode flag in sync so WriteAddr() can
@@ -587,7 +588,7 @@ uint8_t Opl::AdlibGoldControlRead()
 	case 0x0a: // Right FM Volume
 		return ctrl.rvol;
 
-	case 0x15: // Audio Relocation
+	case 0x15:                 // Audio Relocation
 		return 0x388 >> 3; // Cryo installer detection
 	}
 	return 0xff;
@@ -729,7 +730,8 @@ void Opl::PortWrite(const io_port_t port, const io_val_t value, const io_width_t
 			                   to_string(opl.mode)));
 		}
 
-		// Pass the command value onto the GUS (regardless of OPL card type)
+		// Pass the command value onto the GUS (regardless of OPL card
+		// type)
 		if (port == Port::AdLib::Command) {
 			GUS_MirrorAdLibCommandPortWrite(port, val);
 		}
@@ -819,7 +821,7 @@ static void OPL_SaveRawEvent(const bool pressed)
 		return;
 	}
 
-//	OPLCAPTURE_SaveRad(&opl->cache);
+	//	OPLCAPTURE_SaveRad(&opl->cache);
 
 	if (!opl) {
 		LOG_WARNING(
@@ -846,7 +848,7 @@ Opl::Opl(Section* configuration, const OplMode _opl_mode)
 
 	opl.mode = _opl_mode;
 
-	auto section = static_cast<SectionProp*>(configuration);
+	auto section    = static_cast<SectionProp*>(configuration);
 	const auto base = static_cast<uint16_t>(section->GetHex("sbbase"));
 
 	ctrl.mixer_enabled = section->GetBool("sbmixer");
@@ -892,7 +894,7 @@ Opl::Opl(Section* configuration, const OplMode _opl_mode)
 	// This gets rid of the residual noise which is in the [-8, 0] range
 	// on the OPL2, and in the [-18, 0] range on the OPL3 (in absolute
 	// unscaled 16-bit sample values).
-	// 
+	//
 	// This is accurate hardware behaviour, but pretty annoying to people
 	// with sensitive hearing. The OPL chips use bitwise inversion to
 	// negate operator output for the negative part of sine, so a small
@@ -916,8 +918,8 @@ Opl::Opl(Section* configuration, const OplMode _opl_mode)
 	// This gate threshold is fine-tuned to get rid of both [-9, 0] OPL2
 	// and [-18, 0] OPL3 noise while leaving very low level signals largely
 	// intact (they 100 ms release time is a key factor in achieving that).
-	// 
-	const auto threshold_db = -65.0f + gain_to_decibel(OplVolumeGain);
+	//
+	const auto threshold_db      = -65.0f + gain_to_decibel(OplVolumeGain);
 	constexpr auto AttackTimeMs  = 1.0f;
 	constexpr auto ReleaseTimeMs = 100.0f;
 	channel->ConfigureNoiseGate(threshold_db, AttackTimeMs, ReleaseTimeMs);
@@ -968,7 +970,9 @@ Opl::Opl(Section* configuration, const OplMode _opl_mode)
 
 Opl::~Opl()
 {
-	LOG_MSG("%s: Shutting down %s", channel->GetName().c_str(), to_string(opl.mode));
+	LOG_MSG("%s: Shutting down %s",
+	        channel->GetName().c_str(),
+	        to_string(opl.mode));
 
 	MIXER_LockMixerThread();
 
@@ -1004,29 +1008,29 @@ static void init_opl_config_settings(SectionProp& secprop)
 	pstring->SetValues(
 	        {"auto", "cms", "opl2", "dualopl2", "opl3", "opl3gold", "esfm", "cqm", "none"});
 	pstring->SetHelp(
-			"OPL model to emulate ('auto' by default). Possible values:\n"
-			"\n"
-			"  auto:      Use the appropriate model determined by 'sbtype'.\n"
-			"  opl2:      Yamaha OPL2 (YM3812, mono).\n"
-			"  dualopl2:  Dual OPL2 (two OPL2 chips in stereo configuration).\n"
-			"  opl3:      Yamaha OPL3 (YMF262, stereo).\n"
-			"\n"
-			"  opl3gold:  OPL3 and the optional AdLib Gold Surround module.\n"
-			"             Use with 'sbtype = sb16' to emulate the AdLib Gold 1000.\n"
-			"\n"
-			"  esfm:      ESS ESFM (enhanced Yamaha OPL3 compatible FM synth).\n"
-			"\n"
-			"  cqm:       Creative CQM (OPL3-compatible clone used on later SB16 and AWE32/64\n"
-			"             cards).\n"
-			"\n"
-			"  none/off:  Disable OPL emulation.\n"
-			"\n"
-			"Notes:\n"
-			"  - 'sbtype = none' and 'oplmode = opl2' emulates the original AdLib card.\n"
-			"\n"
-			"  - Only 'oplmode = esfm' is not enough to get ESS Enhanced FM music in games;\n"
-			"    you'll also need to set 'sbtype = ess'. 'oplmode = esfm' is useful to\n"
-			"    get ESFM-flavoured OPL with original Sound Blaster models.");
+	        "OPL model to emulate ('auto' by default). Possible values:\n"
+	        "\n"
+	        "  auto:      Use the appropriate model determined by 'sbtype'.\n"
+	        "  opl2:      Yamaha OPL2 (YM3812, mono).\n"
+	        "  dualopl2:  Dual OPL2 (two OPL2 chips in stereo configuration).\n"
+	        "  opl3:      Yamaha OPL3 (YMF262, stereo).\n"
+	        "\n"
+	        "  opl3gold:  OPL3 and the optional AdLib Gold Surround module.\n"
+	        "             Use with 'sbtype = sb16' to emulate the AdLib Gold 1000.\n"
+	        "\n"
+	        "  esfm:      ESS ESFM (enhanced Yamaha OPL3 compatible FM synth).\n"
+	        "\n"
+	        "  cqm:       Creative CQM (OPL3-compatible clone used on later SB16 and AWE32/64\n"
+	        "             cards).\n"
+	        "\n"
+	        "  none/off:  Disable OPL emulation.\n"
+	        "\n"
+	        "Notes:\n"
+	        "  - 'sbtype = none' and 'oplmode = opl2' emulates the original AdLib card.\n"
+	        "\n"
+	        "  - Only 'oplmode = esfm' is not enough to get ESS Enhanced FM music in games;\n"
+	        "    you'll also need to set 'sbtype = ess'. 'oplmode = esfm' is useful to\n"
+	        "    get ESFM-flavoured OPL with original Sound Blaster models.");
 
 	pstring = secprop.AddString("opl_fadeout", when_idle, "off");
 	pstring->SetHelp(
