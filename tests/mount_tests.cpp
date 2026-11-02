@@ -2175,12 +2175,12 @@ protected:
 		return Drives.at(drive_index(drive_letter));
 	}
 
-	static std::shared_ptr<imageDisk> BiosDiskAt(const char drive_letter)
+	static std::shared_ptr<EmulatedDisk> BiosDiskAt(const char drive_letter)
 	{
 		return imageDiskList.at(drive_index(drive_letter));
 	}
 
-	static void ExpectHddGeometry(imageDisk& disk)
+	static void ExpectHddGeometry(EmulatedDisk& disk)
 	{
 		uint32_t heads       = 0;
 		uint32_t cylinders   = 0;

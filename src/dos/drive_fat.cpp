@@ -806,7 +806,7 @@ fatDrive::fatDrive(const char* sysFilename, uint32_t bytesector,
 	is_hdd   = (filesize > 2880);
 
 	/* Load disk image */
-	loadedDisk = std::make_shared<imageDisk>(diskfile, sysFilename, filesize, is_hdd);
+	loadedDisk = std::make_shared<EmulatedDisk>(diskfile, sysFilename, filesize, is_hdd);
 
 	if(is_hdd) {
 		/* Set user specified harddrive parameters */

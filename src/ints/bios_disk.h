@@ -29,7 +29,7 @@ struct DiskGeometry {
 
 const std::vector<DiskGeometry>& BIOS_GetDiskGeometryList();
 
-class imageDisk  {
+class EmulatedDisk  {
 public:
 	uint8_t Read_Sector(uint32_t head,uint32_t cylinder,uint32_t sector,void * data);
 	uint8_t Write_Sector(uint32_t head,uint32_t cylinder,uint32_t sector,void * data);
@@ -41,11 +41,11 @@ public:
 	uint8_t GetBiosType(void);
 	uint32_t getSectSize(void);
 
-	imageDisk(FILE *img_file, const char *img_name, uint32_t img_size_k, bool is_hdd);
-	imageDisk(const imageDisk&) = delete; // prevent copy
-	imageDisk& operator=(const imageDisk&) = delete; // prevent assignment
+	EmulatedDisk(FILE *img_file, const char *img_name, uint32_t img_size_k, bool is_hdd);
+	EmulatedDisk(const EmulatedDisk&) = delete; // prevent copy
+	EmulatedDisk& operator=(const EmulatedDisk&) = delete; // prevent assignment
 
-	~imageDisk()
+	~EmulatedDisk()
 	{
 		if (diskimg != nullptr)
 			fclose(diskimg);
@@ -71,8 +71,8 @@ void incrementFDD(void);
 
 #define MAX_DISK_IMAGES (2 + MAX_HDD_IMAGES)
 
-extern std::array<std::shared_ptr<imageDisk>, MAX_DISK_IMAGES> imageDiskList;
-extern std::array<std::shared_ptr<imageDisk>, MAX_SWAPPABLE_DISKS> diskSwap;
+extern std::array<std::shared_ptr<EmulatedDisk>, MAX_DISK_IMAGES> imageDiskList;
+extern std::array<std::shared_ptr<EmulatedDisk>, MAX_SWAPPABLE_DISKS> diskSwap;
 
 extern uint16_t imgDTASeg; /* Real memory location of temporary DTA pointer for fat image disk access */
 extern RealPt imgDTAPtr; /* Real memory location of temporary DTA pointer for fat image disk access */

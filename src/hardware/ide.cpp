@@ -163,7 +163,7 @@ public:
 	std::string id_model = "DOSBox IDE disk";
 	uint8_t bios_disk_index;
 
-	std::shared_ptr<imageDisk> getBIOSdisk();
+	std::shared_ptr<EmulatedDisk> getBIOSdisk();
 
 	void update_from_biosdisk();
 	/* read from 1F0h data port from IDE device */
@@ -2135,7 +2135,7 @@ IDEATADevice::IDEATADevice(IDEController *c, uint8_t disk_index)
           bios_disk_index(disk_index)
 {}
 
-std::shared_ptr<imageDisk> IDEATADevice::getBIOSdisk()
+std::shared_ptr<EmulatedDisk> IDEATADevice::getBIOSdisk()
 {
 	if (bios_disk_index >= (2 + MAX_HDD_IMAGES))
 		return nullptr;
@@ -2942,7 +2942,7 @@ static void IDE_DelayedCommand(uint32_t idx /*which IDE controller*/)
 		auto ata = (IDEATADevice *)dev;
 		uint32_t sectorn = 0; /* TBD: expand to uint64_t when adding LBA48 emulation */
 		uint32_t sectcount;
-		std::shared_ptr<imageDisk> disk = nullptr;
+		std::shared_ptr<EmulatedDisk> disk = nullptr;
 		//      int i;
 
 		switch (dev->command) {

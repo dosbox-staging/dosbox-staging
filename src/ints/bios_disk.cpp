@@ -51,8 +51,8 @@ static bool swapping_requested;
 void BIOS_SetEquipment(uint16_t equipment);
 
 /* 2 floppys and 2 harddrives, max */
-std::array<std::shared_ptr<imageDisk>, MAX_DISK_IMAGES> imageDiskList = {};
-std::array<std::shared_ptr<imageDisk>, MAX_SWAPPABLE_DISKS> diskSwap  = {};
+std::array<std::shared_ptr<EmulatedDisk>, MAX_DISK_IMAGES> imageDiskList = {};
+std::array<std::shared_ptr<EmulatedDisk>, MAX_SWAPPABLE_DISKS> diskSwap  = {};
 
 unsigned int swapPosition;
 
@@ -164,7 +164,7 @@ void swapInNextDisk(bool pressed)
 	swapping_requested = true;
 }
 
-uint8_t imageDisk::Read_Sector(uint32_t head, uint32_t cylinder,
+uint8_t EmulatedDisk::Read_Sector(uint32_t head, uint32_t cylinder,
                                uint32_t sector, void* data)
 {
 	uint32_t sectnum;
@@ -174,7 +174,7 @@ uint8_t imageDisk::Read_Sector(uint32_t head, uint32_t cylinder,
 	return Read_AbsoluteSector(sectnum, data);
 }
 
-uint8_t imageDisk::Read_AbsoluteSector(uint32_t sectnum, void* data)
+uint8_t EmulatedDisk::Read_AbsoluteSector(uint32_t sectnum, void* data)
 {
 	const auto bytenum = check_cast<cross_off_t>(sectnum) * sector_size;
 
@@ -202,7 +202,7 @@ uint8_t imageDisk::Read_AbsoluteSector(uint32_t sectnum, void* data)
 	return 0x00;
 }
 
-uint8_t imageDisk::Write_Sector(uint32_t head, uint32_t cylinder,
+uint8_t EmulatedDisk::Write_Sector(uint32_t head, uint32_t cylinder,
                                 uint32_t sector, void* data)
 {
 	uint32_t sectnum;
@@ -212,7 +212,7 @@ uint8_t imageDisk::Write_Sector(uint32_t head, uint32_t cylinder,
 	return Write_AbsoluteSector(sectnum, data);
 }
 
-uint8_t imageDisk::Write_AbsoluteSector(uint32_t sectnum, void* data)
+uint8_t EmulatedDisk::Write_AbsoluteSector(uint32_t sectnum, void* data)
 {
 	const auto bytenum = check_cast<cross_off_t>(sectnum) * sector_size;
 
@@ -242,7 +242,7 @@ uint8_t imageDisk::Write_AbsoluteSector(uint32_t sectnum, void* data)
 	return ((ret > 0) ? 0x00 : 0x05);
 }
 
-imageDisk::imageDisk(FILE* img_file, const char* img_name, uint32_t img_size_k,
+EmulatedDisk::EmulatedDisk(FILE* img_file, const char* img_name, uint32_t img_size_k,
                      bool is_hdd)
         : hardDrive(is_hdd),
           active(false),
@@ -283,7 +283,7 @@ imageDisk::imageDisk(FILE* img_file, const char* img_name, uint32_t img_size_k,
 	}
 }
 
-void imageDisk::Set_Geometry(uint32_t setHeads, uint32_t setCyl,
+void EmulatedDisk::Set_Geometry(uint32_t setHeads, uint32_t setCyl,
                              uint32_t setSect, uint32_t setSectSize)
 {
 	heads       = setHeads;
@@ -293,7 +293,7 @@ void imageDisk::Set_Geometry(uint32_t setHeads, uint32_t setCyl,
 	active      = true;
 }
 
-void imageDisk::Get_Geometry(uint32_t* getHeads, uint32_t* getCyl,
+void EmulatedDisk::Get_Geometry(uint32_t* getHeads, uint32_t* getCyl,
                              uint32_t* getSect, uint32_t* getSectSize)
 {
 	*getHeads    = heads;
@@ -302,7 +302,7 @@ void imageDisk::Get_Geometry(uint32_t* getHeads, uint32_t* getCyl,
 	*getSectSize = sector_size;
 }
 
-uint8_t imageDisk::GetBiosType(void)
+uint8_t EmulatedDisk::GetBiosType(void)
 {
 	if (!hardDrive) {
 		return static_cast<uint8_t>(disk_geometry_list[floppytype].biosval);
@@ -311,7 +311,7 @@ uint8_t imageDisk::GetBiosType(void)
 	}
 }
 
-uint32_t imageDisk::getSectSize(void)
+uint32_t EmulatedDisk::getSectSize(void)
 {
 	return sector_size;
 }
