@@ -520,7 +520,7 @@ bool MOUNT::MountImageRaw(MountParameters& params)
 	const auto drv_idx = params.drive - '0';
 
 	imageDiskList.at(drv_idx) = std::make_shared<EmulatedDisk>(
-	        new_disk, params.paths[0].c_str(), imagesize, is_hdd);
+	        new_disk, params.paths[0].c_str(), imagesize, is_hdd, params.roflag);
 
 	if (is_hdd) {
 		imageDiskList.at(drv_idx)->Set_Geometry(params.sizes[2],

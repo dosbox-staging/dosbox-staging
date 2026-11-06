@@ -14,6 +14,7 @@
 #include "dos/dos.h"
 #include "hardware/memory.h"
 #include "ints/bios.h"
+#include "ints/disk_image.h"
 
 /* The Section handling Bios Disk Access */
 #define BIOS_MAX_DISK 10
@@ -33,35 +34,35 @@ class EmulatedDisk  {
 public:
 	uint8_t Read_Sector(uint32_t head,uint32_t cylinder,uint32_t sector,void * data);
 	uint8_t Write_Sector(uint32_t head,uint32_t cylinder,uint32_t sector,void * data);
-	uint8_t Read_AbsoluteSector(uint32_t sectnum, void * data);
-	uint8_t Write_AbsoluteSector(uint32_t sectnum, void * data);
+	uint8_t Read_AbsoluteSector(const uint32_t sectnum, void* data);
+	uint8_t Write_AbsoluteSector(const uint32_t sectnum, void* data);
 
 	void Set_Geometry(uint32_t setHeads, uint32_t setCyl, uint32_t setSect, uint32_t setSectSize);
 	void Get_Geometry(uint32_t * getHeads, uint32_t *getCyl, uint32_t *getSect, uint32_t *getSectSize);
 	uint8_t GetBiosType(void);
 	uint32_t getSectSize(void);
 
-	EmulatedDisk(FILE *img_file, const char *img_name, uint32_t img_size_k, bool is_hdd);
+	EmulatedDisk(FILE* img_file, const char* img_name, const uint32_t img_size_k,
+	             const bool is_hdd, const bool read_only);
+	EmulatedDisk(std::unique_ptr<DiskImage> image, const char* img_name,
+	             const uint32_t img_size_k, const bool is_hdd);
+	bool IsReadOnly() const;
 	EmulatedDisk(const EmulatedDisk&) = delete; // prevent copy
 	EmulatedDisk& operator=(const EmulatedDisk&) = delete; // prevent assignment
 
-	~EmulatedDisk()
-	{
-		if (diskimg != nullptr)
-			fclose(diskimg);
-	}
+	~EmulatedDisk() = default;
 
 	bool hardDrive;
 	bool active;
-	FILE *diskimg;
 	char diskname[512];
 	uint8_t floppytype;
 
 	uint32_t sector_size;
 	uint32_t heads,cylinders,sectors;
 private:
-	cross_off_t current_fpos;
-	enum { NONE,READ,WRITE } last_action;
+	void PerformIoDelay() const;
+
+	std::unique_ptr<DiskImage> image = {};
 };
 
 void updateDPT(void);

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "dos/drives.h"
+#include "dos/programs/mount_common.h"
 #include "dosbox_test_fixture.h"
 #include "hardware/ide.h"
 #include "ints/bios_disk.h"
@@ -2272,6 +2273,7 @@ TEST_F(MountDiskImageTest, BootableHddImageOnDriveNumberCanBeBootedAsDriveC)
 		// Writes to the read-only image must fail and leave it intact
 		const auto disk = BiosDiskAt('C');
 		ASSERT_TRUE(disk);
+		EXPECT_TRUE(disk->IsReadOnly());
 
 		std::array<uint8_t, SectorSize> zeroes = {};
 		EXPECT_NE(disk->Write_AbsoluteSector(0, zeroes.data()), 0);
@@ -2379,6 +2381,39 @@ TEST_F(MountDiskImageTest, HddImageWithChsGeometryMountedAsDriveC)
 
 	ExpectFatHddMountedAsDriveC(
 	        Mount("C " + P("hd20.img") + " -t hdd " + HddChsOption));
+}
+
+TEST_F(MountDiskImageTest, FatFileWritesPersistAfterUnmountAndRemount)
+{
+	const auto image_path = P("persistent.img");
+	const auto mount_args = "C " + image_path + " -t hdd " + HddSizeOption;
+	write_hdd_image(image_path, "HDDLABEL");
+	ASSERT_TRUE(Mount(mount_args));
+	ASSERT_TRUE(BiosDiskAt('C'));
+	EXPECT_FALSE(BiosDiskAt('C')->IsReadOnly());
+	constexpr auto Filename                 = "M1.DAT";
+	std::array<uint8_t, SectorSize> written = {};
+	constexpr uint8_t FileByte              = 0x6b;
+	written.fill(FileByte);
+	auto file = DriveAt('C')->FileCreate(Filename, {});
+	ASSERT_TRUE(file);
+	auto length = static_cast<uint16_t>(written.size());
+	ASSERT_TRUE(file->Write(written.data(), &length));
+	EXPECT_EQ(length, written.size());
+	file->Close();
+	file.reset();
+	UnmountHelper('C');
+	EXPECT_FALSE(BiosDiskAt('C'));
+	ASSERT_TRUE(Mount(mount_args));
+	file = DriveAt('C')->FileOpen(Filename, OPEN_READ);
+	ASSERT_TRUE(file);
+	std::array<uint8_t, SectorSize> read = {};
+	length = static_cast<uint16_t>(read.size());
+	ASSERT_TRUE(file->Read(read.data(), &length));
+	EXPECT_EQ(length, read.size());
+	EXPECT_EQ(read, written);
+	file->Close();
+	file.reset();
 }
 
 // CD-ROM images

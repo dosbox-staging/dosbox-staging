@@ -14,6 +14,8 @@
 #include "dos/drives.h"
 #include "gui/mapper.h"
 #include "hardware/memory.h"
+#include "ints/raw_disk_image.h"
+#include "utils/checks.h"
 #include "utils/string_utils.h"
 
 static const std::vector<DiskGeometry> disk_geometry_list = {
@@ -174,32 +176,36 @@ uint8_t EmulatedDisk::Read_Sector(uint32_t head, uint32_t cylinder,
 	return Read_AbsoluteSector(sectnum, data);
 }
 
-uint8_t EmulatedDisk::Read_AbsoluteSector(uint32_t sectnum, void* data)
+namespace {
+
+constexpr uint8_t DiskSuccess              = 0x00;
+constexpr uint8_t DiskWriteFailure         = 0x05;
+constexpr uint8_t DiskIoFailure            = 0xff;
+constexpr auto DefaultSectorSizeBytes      = 512;
+constexpr auto FloppyExtraSizeToleranceKib = 1;
+
+} // namespace
+
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#endif
+CHECK_NARROWING();
+
+void EmulatedDisk::PerformIoDelay() const
 {
-	const auto bytenum = check_cast<cross_off_t>(sectnum) * sector_size;
-
-	if (last_action == WRITE || bytenum != current_fpos) {
-		if (cross_fseeko(diskimg, bytenum, SEEK_SET) != 0) {
-			LOG_ERR("BIOSDISK: Could not seek to sector %u in file '%s': %s",
-			        sectnum,
-			        diskname,
-			        strerror(errno));
-			return 0xff;
-		}
-	}
-
-	// Only perform delay if we booted from a disk image
-	// Otherwise this would result in delay duplication in the int21 handler
+	// DOS performs its own delay in the INT 21h handler.
 	if (DOS_IsGuestOsBooted()) {
-		DiskType type = hardDrive ? DiskType::HardDisk : DiskType::Floppy;
-		DOS_PerformDiskIoDelay(sector_size, type);
+		const auto type = hardDrive ? DiskType::HardDisk : DiskType::Floppy;
+		DOS_PerformDiskIoDelay(static_cast<uint16_t>(sector_size), type);
 	}
+}
 
-	size_t ret   = fread(data, 1, sector_size, diskimg);
-	current_fpos = bytenum + ret;
-	last_action  = READ;
-
-	return 0x00;
+uint8_t EmulatedDisk::Read_AbsoluteSector(const uint32_t sectnum, void* data)
+{
+	const auto result = image->ReadSector(sectnum,
+	                                      {static_cast<uint8_t*>(data), sector_size},
+	                                      [this] { PerformIoDelay(); });
+	return result.error == DiskImageError::None ? DiskSuccess : DiskIoFailure;
 }
 
 uint8_t EmulatedDisk::Write_Sector(uint32_t head, uint32_t cylinder,
@@ -212,57 +218,54 @@ uint8_t EmulatedDisk::Write_Sector(uint32_t head, uint32_t cylinder,
 	return Write_AbsoluteSector(sectnum, data);
 }
 
-uint8_t EmulatedDisk::Write_AbsoluteSector(uint32_t sectnum, void* data)
+uint8_t EmulatedDisk::Write_AbsoluteSector(const uint32_t sectnum, void* data)
 {
-	const auto bytenum = check_cast<cross_off_t>(sectnum) * sector_size;
-
-	// LOG_MSG("Writing sectors to %ld at bytenum %d", sectnum, bytenum);
-
-	if (last_action == READ || bytenum != current_fpos) {
-		if (cross_fseeko(diskimg, bytenum, SEEK_SET) != 0) {
-			LOG_ERR("BIOSDISK: Could not seek to byte %lld in file '%s': %s",
-			        static_cast<long long int>(bytenum),
-			        diskname,
-			        strerror(errno));
-			return 0xff;
-		}
+	const auto result = image->WriteSector(sectnum,
+	                                       {static_cast<const uint8_t*>(data),
+	                                        sector_size},
+	                                       [this] { PerformIoDelay(); });
+	if (result.error == DiskImageError::SeekFailed ||
+	    result.error == DiskImageError::InvalidRequest) {
+		return DiskIoFailure;
 	}
-
-	// Only perform delay if we booted from a disk image
-	// Otherwise this would result in delay duplication in the int21 handler
-	if (DOS_IsGuestOsBooted()) {
-		DiskType type = hardDrive ? DiskType::HardDisk : DiskType::Floppy;
-		DOS_PerformDiskIoDelay(sector_size, type);
+	if (result.error != DiskImageError::None || result.bytes_transferred == 0) {
+		return DiskWriteFailure;
 	}
-
-	size_t ret   = fwrite(data, 1, sector_size, diskimg);
-	current_fpos = bytenum + ret;
-	last_action  = WRITE;
-
-	return ((ret > 0) ? 0x00 : 0x05);
+	return DiskSuccess;
 }
 
-EmulatedDisk::EmulatedDisk(FILE* img_file, const char* img_name, uint32_t img_size_k,
-                     bool is_hdd)
+bool EmulatedDisk::IsReadOnly() const
+{
+	return image->IsReadOnly();
+}
+
+EmulatedDisk::EmulatedDisk(FILE* img_file, const char* img_name,
+                           const uint32_t img_size_k, const bool is_hdd,
+                           const bool read_only)
+        : EmulatedDisk(std::make_unique<RawDiskImage>(img_file, img_name, read_only),
+                       img_name, img_size_k, is_hdd)
+{}
+
+EmulatedDisk::EmulatedDisk(std::unique_ptr<DiskImage> image, const char* img_name,
+                           const uint32_t img_size_k, const bool is_hdd)
         : hardDrive(is_hdd),
           active(false),
-          diskimg(img_file),
           floppytype(0),
-          sector_size(512),
+          sector_size(DefaultSectorSizeBytes),
           heads(0),
           cylinders(0),
           sectors(0),
-          current_fpos(0),
-          last_action(NONE)
+          image(std::move(image))
 {
-	fseek(diskimg, 0, SEEK_SET);
-	memset(diskname, 0, 512);
+	assert(this->image);
+	std::fill(std::begin(diskname), std::end(diskname), '\0');
 	safe_strcpy(diskname, img_name);
 	if (!is_hdd) {
 		bool founddisk = false;
 		for (uint8_t i = 0; i < disk_geometry_list.size(); ++i) {
 			const auto& geo = disk_geometry_list[i];
-			if (geo.ksize == img_size_k || geo.ksize + 1 == img_size_k) {
+			if (geo.ksize == img_size_k ||
+			    geo.ksize + FloppyExtraSizeToleranceKib == img_size_k) {
 				if (geo.ksize != img_size_k) {
 					LOG_MSG("ImageLoader: image file with additional data, might not load!");
 				}
@@ -282,6 +285,10 @@ EmulatedDisk::EmulatedDisk(FILE* img_file, const char* img_name, uint32_t img_si
 		}
 	}
 }
+
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 void EmulatedDisk::Set_Geometry(uint32_t setHeads, uint32_t setCyl,
                              uint32_t setSect, uint32_t setSectSize)

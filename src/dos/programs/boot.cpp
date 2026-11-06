@@ -25,7 +25,7 @@
 #include "utils/string_utils.h"
 
 FILE* BOOT::getFSFile_mounted(const char* filename, uint32_t* ksize,
-                              uint32_t* bsize, uint8_t* error)
+                              uint32_t* bsize, uint8_t* error, bool* read_only)
 {
 	// if return NULL then put in error the errormessage code if an error
 	// was requested
@@ -66,6 +66,9 @@ FILE* BOOT::getFSFile_mounted(const char* filename, uint32_t* ksize,
 			//				if (!tryload) *error=2;
 			//				return NULL;
 			WriteOut(MSG_Get("PROGRAM_BOOT_WRITE_PROTECTED"));
+			if (read_only) {
+				*read_only = true;
+			}
 			tmpfile = ldp->GetHostFilePtr(fullname, "rb");
 			if (tmpfile == nullptr) {
 				if (!tryload)
@@ -81,13 +84,19 @@ FILE* BOOT::getFSFile_mounted(const char* filename, uint32_t* ksize,
 }
 
 FILE* BOOT::getFSFile(const char* filename, uint32_t* ksize, uint32_t* bsize,
-                      bool tryload)
+                      bool tryload, bool* read_only)
 {
+	if (read_only) {
+		*read_only = false;
+	}
 	uint8_t error = tryload ? 1 : 0;
-	FILE *tmpfile = getFSFile_mounted(filename, ksize, bsize, &error);
+	FILE* tmpfile = getFSFile_mounted(filename, ksize, bsize, &error, read_only);
 	if (tmpfile)
 		return tmpfile;
 	// File not found on mounted filesystem. Try regular filesystem
+	if (read_only) {
+		*read_only = false;
+	}
 	const auto filename_s = resolve_home(filename).string();
 	tmpfile = fopen(filename_s.c_str(), "rb+");
 
@@ -102,6 +111,9 @@ FILE* BOOT::getFSFile(const char* filename, uint32_t* ksize, uint32_t* bsize,
 			//				fclose(tmpfile);
 			//				if (tryload) error = 2;
 			WriteOut(MSG_Get("PROGRAM_BOOT_WRITE_PROTECTED"));
+			if (read_only) {
+				*read_only = true;
+			}
 			if (!check_fseek(ModuleName, FileDescription, filename, tmpfile, 0L, SEEK_END)) {
 				return nullptr;
 			}
@@ -243,11 +255,19 @@ void BOOT::Run(void)
 			WriteOut(MSG_Get("PROGRAM_BOOT_IMAGE_OPEN"),
 			         temp_line.c_str());
 			uint32_t rombytesize;
-			FILE *usefile = getFSFile(temp_line.c_str(),
-			                          &floppysize, &rombytesize);
+			bool read_only = false;
+			FILE* usefile  = getFSFile(temp_line.c_str(),
+			                           &floppysize,
+			                           &rombytesize,
+			                           false,
+			                           &read_only);
 			if (usefile != nullptr) {
 				diskSwap[i] = std::make_shared<EmulatedDisk>(
-				        usefile, temp_line.c_str(), floppysize, false);
+				        usefile,
+				        temp_line.c_str(),
+				        floppysize,
+				        false,
+				        read_only);
 				if (usefile_1 == nullptr) {
 					usefile_1 = usefile;
 					rombytesize_1 = rombytesize;
