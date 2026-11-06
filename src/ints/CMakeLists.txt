@@ -15,4 +15,5 @@ target_sources(dosboxcommon PRIVATE
   int10_video_state.cpp
   int10_vptable.cpp
   raw_disk_image.cpp
+  vhd_disk_image.cpp
   xms.cpp)
