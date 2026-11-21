@@ -85,6 +85,83 @@ static std::string doserr_msg_get(const uint16_t error_code)
 	}
 }
 
+static std::optional<int> parse_date_field(const std::string& str)
+{
+	// parse_int alone would accept +- and any leading whitespace
+	return is_digits(str) ? parse_int(str) : std::nullopt;
+}
+
+static std::optional<std::tuple<int, int, int>> split_date(const std::string& str)
+{
+	static constexpr std::string_view DateDelimiters = "./-";
+
+	const size_t delim_pos = str.find_first_of(DateDelimiters);
+	if (delim_pos == std::string::npos) {
+		return {};
+	}
+	const char delimiter = str[delim_pos];
+
+	const auto fields = split_with_empties(str, std::string_view(&delimiter, 1));
+	if (fields.size() != 3) {
+		return {};
+	}
+
+	const auto maybe_first  = parse_date_field(fields[0]);
+	const auto maybe_second = parse_date_field(fields[1]);
+	const auto maybe_third  = parse_date_field(fields[2]);
+
+	if (maybe_first && maybe_second && maybe_third) {
+		return std::make_tuple(*maybe_first, *maybe_second, *maybe_third);
+	}
+
+	return {};
+}
+
+static std::optional<uint16_t> parse_date_arg(const std::string& str)
+{
+	// the first character is always :
+	if (str[0] != ':') {
+		return {};
+	}
+
+	const auto maybe_parts = split_date(str.substr(1));
+	if (!maybe_parts) {
+		return {};
+	}
+
+	int year  = 0;
+	int month = 0;
+	int day   = 0;
+
+	switch (DOS_GetLocaleDateFormat()) {
+	case DosDateFormat::YearMonthDay:
+		std::tie(year, month, day) = *maybe_parts;
+		break;
+	case DosDateFormat::MonthDayYear:
+		std::tie(month, day, year) = *maybe_parts;
+		break;
+	default: // DosDateFormat::DayMonthYear:
+		std::tie(day, month, year) = *maybe_parts;
+		break;
+	}
+
+	// Maps 00-79 to 2000-2079 and 80-99 to 1980-1999. The original
+	// implementation of XCOPY refuses dates before 1980 when the year is
+	// 2 digits only.
+	if (year < 100) {
+		year += year < 80 ? 2000 : 1900;
+	}
+
+	// Reject invalid dates
+	if (!is_date_valid(year, month, day)) {
+		return {};
+	}
+
+	return DOS_PackDate(static_cast<uint16_t>(year),
+	                    static_cast<uint16_t>(month),
+	                    static_cast<uint16_t>(day));
+}
+
 void XCOPY::AfterRun(const XCopyError error)
 {
 	WriteOut(MSG_Get("PROGRAM_XCOPY_FILES_COPIED"), copied_count);
@@ -289,6 +366,15 @@ XCopyError XCOPY::Initialize()
 		copy_empty_dirs = true;
 	}
 
+	if (cmd->FindStringBegin("/d", found, true)) {
+		const auto maybe_value = parse_date_arg(found);
+		if (!maybe_value) {
+			WriteErr(MSG_Get("PROGRAM_XCOPY_INVALID_DATE"));
+			return XCopyError::Failure;
+		}
+		maybe_min_date = maybe_value;
+	}
+
 	// /y and /-y are exclusive: this block only removes one, so that
 	// the fallback can catch the other one and produce an error.
 	if (cmd->FindExist("/y", true)) {
@@ -362,6 +448,7 @@ XCopyError XCOPY::BuildSourceSnapshot()
 	const auto original_dta_ptr = dos.dta();
 	dos.dta(dos.tables.tempdta);
 
+	bool read_msg_displayed        = false;
 	bool found_something           = false;
 	std::vector<std::string> paths = {};
 	paths.push_back("");
@@ -381,18 +468,29 @@ XCopyError XCOPY::BuildSourceSnapshot()
 		}
 
 		const auto& files = *maybe_files;
-		if (!files.empty() && !found_something) {
-			// Display this message only once
+		found_something |= !files.empty();
+
+		// Filter the files by date
+		std::vector<DOS_DTA::Result> filtered = {};
+		for (const auto& file : files) {
+			if (maybe_min_date && file.date < *maybe_min_date) {
+				continue;
+			}
+			filtered.push_back(file);
+		}
+
+		if (!read_msg_displayed && !filtered.empty()) {
+			// Display this message once if we have files to copy
 			WriteOut(MSG_Get("PROGRAM_XCOPY_READING_SOURCE"));
-			found_something = true;
+			read_msg_displayed = true;
 		}
 
 		// We create each directory that is a key in files. Normally,
 		// a directory gets created if it has some files in it, but
 		// if copy_empty_dirs is set, we need to create empty
 		// directories as well.
-		if (!files.empty() || copy_empty_dirs) {
-			src_snapshot.push_back({path, files});
+		if (!filtered.empty() || copy_empty_dirs) {
+			src_snapshot.push_back({path, std::move(filtered)});
 		}
 
 		if (!deep_copy) {
@@ -639,6 +737,8 @@ void XCOPY::AddMessages()
 	MSG_Add("PROGRAM_XCOPY_INVALID_PATH", "Invalid path\n");
 
 	MSG_Add("PROGRAM_XCOPY_INVALID_DRIVE", "Invalid drive specification\n");
+
+	MSG_Add("PROGRAM_XCOPY_INVALID_DATE", "Invalid date\n");
 
 	MSG_Add("PROGRAM_XCOPY_FILE_NOT_FOUND", "File not found - %s\n");
 
