@@ -115,6 +115,8 @@ private:
 
 	void AfterRun(XCopyError error);
 
+	std::vector<std::string> GetPositionalArguments();
+
 	template <typename... Args>
 	void WriteErr(const std::string& format, const Args&... args)
 	{
