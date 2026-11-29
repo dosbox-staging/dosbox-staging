@@ -7,6 +7,8 @@
 #include <cassert>
 #include <iterator>
 #include <numeric>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "dos.h"
@@ -503,14 +505,33 @@ bool DOS_Drive_Cache::RemoveSpaces(char* str) {
 	return (curpos!=chkpos);
 }
 
+// Replaces the characters DOS doesn't allow in file names with underscores,
+// like Windows 9x does when it creates short names. Question marks are kept,
+// as they stand in for host characters that have no DOS equivalent.
+static bool replace_illegal_chars(std::string& name)
+{
+	constexpr std::string_view IllegalChars = "\"*+,/:;<=>[\\]|";
+
+	auto replaced = false;
+	for (auto& c : name) {
+		if (IllegalChars.contains(c)) {
+			c        = '_';
+			replaced = true;
+		}
+	}
+	return replaced;
+}
+
 void DOS_Drive_Cache::CreateShortName(CFileInfo* curDir, CFileInfo* info) {
 	Bits	len			= 0;
 	bool	createShort = false;
 
 	std::string dos_name = fs_utf8_to_dos_437(info->orgname);
+	createShort          = replace_illegal_chars(dos_name);
+
 	char* tmpName = dos_name.data();
 	upcase(tmpName);
-	createShort = RemoveSpaces(tmpName);
+	createShort = RemoveSpaces(tmpName) || createShort;
 
 	// Get Length of filename
 	char* pos = strchr(tmpName,'.');
@@ -537,10 +558,17 @@ void DOS_Drive_Cache::CreateShortName(CFileInfo* curDir, CFileInfo* info) {
 		createShort = (GetLongName(curDir, buffer, sizeof(buffer)) >= 0);
 	}
 
-	if (createShort) {
+	if (!createShort) {
+		safe_strcpy(info->shortname, tmpName);
+	} else {
 		// Create number
 		info->shortNr = CreateShortNameID(curDir, tmpName);
+	}
 
+	// The number above can still be taken: from ~10 onwards the short names
+	// don't sort in numeric order, and a host name can look exactly like a
+	// generated short name (e.g., "A_B~1"). So count up until it's free.
+	while (createShort) {
 		// If processing a directory containing 10 million or more long files,
 		// then ten duplicate short filenames will be named ~1000000.ext,
 		// another 10 duplicates will be named ~1000001.ext, and so on, back
@@ -578,8 +606,13 @@ void DOS_Drive_Cache::CreateShortName(CFileInfo* curDir, CFileInfo* info) {
 			strncat(info->shortname, pos, 4 < remaining_space ? 4 : remaining_space);
 			info->shortname[DOS_NAMELENGTH] = 0;
 		}
-	} else {
-		safe_strcpy(info->shortname, tmpName);
+
+		char buffer[CROSS_LEN];
+		safe_strcpy(buffer, info->shortname);
+		if (GetLongName(curDir, buffer, sizeof(buffer)) < 0) {
+			break;
+		}
+		++info->shortNr;
 	}
 	RemoveTrailingDot(info->shortname);
 }
