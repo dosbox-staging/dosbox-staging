@@ -387,6 +387,22 @@ XCopyError XCOPY::InitializeDestination(const std::string& value)
 	return XCopyError::NoError;
 }
 
+std::vector<std::string> XCOPY::GetPositionalArguments()
+{
+	static constexpr auto DELIMITERS = ";,";
+	std::vector<std::string> result  = {};
+
+	// The original XCOPY implementation treats ; and , as delimiters for
+	// positional arguments, so we can't use cmd->GetArguments() as is.
+	for (const auto& arg : cmd->GetArguments()) {
+		for (const auto& chunk : split(arg, DELIMITERS)) {
+			result.push_back(chunk);
+		}
+	}
+
+	return result;
+}
+
 XCopyError XCOPY::Initialize()
 {
 	std::string found = {};
@@ -443,7 +459,7 @@ XCopyError XCOPY::Initialize()
 		return XCopyError::Failure;
 	}
 
-	const auto args = cmd->GetArguments();
+	const auto args = GetPositionalArguments();
 	if (args.size() == 0 || args.size() > 2) {
 		WriteErr(MSG_Get("PROGRAM_XCOPY_INVALID_PARAM_NUM"));
 		return XCopyError::Failure;
