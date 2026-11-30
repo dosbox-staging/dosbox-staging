@@ -3606,7 +3606,7 @@ public:
 			} else {
 				if (cpu_core != "normal") {
 					LOG_WARNING(
-					        "CPU: 'core = 386_prefetch' requires the 'normal' "
+					        "CPU: 'cputype = 386_prefetch' requires the 'normal' "
 					        "core, using 'core = normal'");
 
 					set_section_property_value("cpu",
