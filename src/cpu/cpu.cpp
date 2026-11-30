@@ -3591,10 +3591,10 @@ public:
 		if (cpu_type == "auto") {
 			CPU_ArchitectureType = ArchitectureType::Mixed;
 
-		} else if (cpu_type == "386_fast") {
+		} else if (cpu_type == "386-fast") {
 			CPU_ArchitectureType = ArchitectureType::Intel386Fast;
 
-		} else if (cpu_type == "386_prefetch") {
+		} else if (cpu_type == "386-prefetch") {
 			CPU_ArchitectureType = ArchitectureType::Intel386Fast;
 
 			if (cpu_core == "auto") {
@@ -3606,7 +3606,7 @@ public:
 			} else {
 				if (cpu_core != "normal") {
 					LOG_WARNING(
-					        "CPU: 'cputype = 386_prefetch' requires the 'normal' "
+					        "CPU: 'cputype = 386-prefetch' requires the 'normal' "
 					        "core, using 'core = normal'");
 
 					set_section_property_value("cpu",
@@ -3653,7 +3653,7 @@ public:
 		} else if (cpu_type == "pentium") {
 			CPU_ArchitectureType = ArchitectureType::Pentium;
 
-		} else if (cpu_type == "pentium_mmx") {
+		} else if (cpu_type == "pentium-mmx") {
 			CPU_ArchitectureType = ArchitectureType::PentiumMmx;
 
 		} else {
@@ -3858,25 +3858,25 @@ void init_cpu_config_settings(SectionProp& secprop)
 
 	pstring = secprop.AddString("cputype", Always, "auto");
 	pstring->SetValues(
-	        {"auto", "386", "386_fast", "386_prefetch", "486", "pentium", "pentium_mmx"});
+	        {"auto", "386", "386-fast", "386-prefetch", "486", "pentium", "pentium-mmx"});
 
 	pstring->SetHelp(
 	        "CPU type to emulate ('auto' by default). You should only change this if the\n"
 	        "program doesn't run correctly on 'auto'. Possible values:\n"
 	        "\n"
 	        "  auto:          The fastest and most compatible setting (default).\n"
-	        "                 Technically, this is '386_fast' plus 486 CPUID, 486 CR\n"
+	        "                 Technically, this is '386-fast' plus 486 CPUID, 486 CR\n"
 	        "                 register behaviour, and extra 486 instructions.\n"
 	        "\n"
 	        "  386:           386 CPUID and 386 specific page access level calculation.\n"
 	        "\n"
-	        "  386_fast:      Same as '386' but with loose page privilege checks which is\n"
+	        "  386-fast:      Same as '386' but with loose page privilege checks which is\n"
 	        "                 much faster.\n"
 	        "\n"
-	        "  386_prefetch:  Same as '386_fast' plus accurate CPU prefetch queue emulation.\n"
+	        "  386-prefetch:  Same as '386-fast' plus accurate CPU prefetch queue emulation.\n"
 	        "                 Requires 'core = normal'. This setting is necessary for\n"
 	        "                 programs that self-modify their code or employ anti-debugging\n"
-	        "                 tricks. Games that require '386_prefetch' include Contra, FIFA\n"
+	        "                 tricks. Games that require '386-prefetch' include Contra, FIFA\n"
 	        "                 International Soccer (1994), Terminator 1, and X-Men: Madness\n"
 	        "                 in The Murderworld.\n"
 	        "\n"
@@ -3887,7 +3887,7 @@ void init_cpu_config_settings(SectionProp& secprop)
 	        "                 behaviour, and RDTSC instruction support. Recommended for\n"
 	        "                 Windows 3.1 games (e.g., Betrayal in Antara).\n"
 	        "\n"
-	        "  pentium_mmx:   Same as 'pentium' plus MMX instruction set support. Very few\n"
+	        "  pentium-mmx:   Same as 'pentium' plus MMX instruction set support. Very few\n"
 	        "                 games use MMX instructions; it's mostly only useful for\n"
 	        "                 demoscene productions.");
 
@@ -3895,6 +3895,9 @@ void init_cpu_config_settings(SectionProp& secprop)
 	pstring->SetDeprecatedWithAlternateValue("486_slow", "486");
 	pstring->SetDeprecatedWithAlternateValue("486_prefetch", "486");
 	pstring->SetDeprecatedWithAlternateValue("pentium_slow", "pentium");
+	pstring->SetDeprecatedWithAlternateValue("386_fast", "386-fast");
+	pstring->SetDeprecatedWithAlternateValue("386_prefetch", "386-prefetch");
+	pstring->SetDeprecatedWithAlternateValue("pentium_mmx", "pentium-mmx");
 
 	// Legacy `cycles` setting
 	pstring = secprop.AddString("cycles", DeprecatedButAllowed, "");

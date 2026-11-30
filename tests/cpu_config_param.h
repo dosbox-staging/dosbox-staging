@@ -32,7 +32,7 @@ const auto AllCpuConfigs = testing::Values(
         CpuConfig{CPU_Core_Normal_Run, "Normal", "normal"},
         CpuConfig{CPU_Core_Simple_Run, "Simple", "simple"},
         CpuConfig{CPU_Core_Full_Run, "Full", "full"},
-        CpuConfig{CPU_Core_Prefetch_Run, "Prefetch", "normal", "386_prefetch"});
+        CpuConfig{CPU_Core_Prefetch_Run, "Prefetch", "normal", "386-prefetch"});
 
 } // namespace tests
 
