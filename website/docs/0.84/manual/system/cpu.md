@@ -256,12 +256,12 @@ games. You'll only need to touch `cputype` for a handful of special cases:
   adds RDTSC instruction support (e.g., [Betrayal in
   Antara](https://www.mobygames.com/game/1763/betrayal-in-antara/)).
 
-- **Demoscene productions** occasionally need `pentium_mmx` for their MMX
+- **Demoscene productions** occasionally need `pentium-mmx` for their MMX
   instruction support (e.g., [heaven seven by
   Exceed](https://www.pouet.net/prod.php?which=5)). Very few actual games use
   MMX.
 
-- **Self-modifying code or anti-debugging tricks** need `386_prefetch` and
+- **Self-modifying code or anti-debugging tricks** need `386-prefetch` and
   also `core = normal`. Known games needing this include
   [Contra](https://www.mobygames.com/game/60474/contra/), [FIFA
   International
@@ -376,22 +376,22 @@ section.
     <div class="compact" markdown>
 
     - `auto` *default*{ .default } -- The fastest and most compatible
-      setting. Technically, this is `386_fast` plus 486 CPUID, 486 CR
+      setting. Technically, this is `386-fast` plus 486 CPUID, 486 CR
       register behaviour, and extra 486 instructions.
     - `386` -- 386 CPUID and 386-specific page access level calculation.
-    - `386_fast` -- Same as `386` but with loose page privilege checks which
+    - `386-fast` -- Same as `386` but with loose page privilege checks which
       is much faster.
-    - `386_prefetch` -- Same as `386_fast` plus accurate CPU prefetch queue
+    - `386-prefetch` -- Same as `386-fast` plus accurate CPU prefetch queue
       emulation. Requires `core = normal`. This setting is necessary for
       programs that self-modify their code or employ anti-debugging tricks.
-      Games that require `386_prefetch` include Contra, FIFA International
+      Games that require `386-prefetch` include Contra, FIFA International
       Soccer (1994), Terminator 1, and X-Men: Madness in The Murderworld.
     - `486` -- 486 CPUID, 486+ specific page access level calculation, 486 CR
       register behaviour, and extra 486 instructions.
     - `pentium` -- Same as `486` but with Pentium CPUID, Pentium CR register
       behaviour, and RDTSC instruction support. Recommended for Windows 3.1
       games (e.g., Betrayal in Antara).
-    - `pentium_mmx` -- Same as `pentium` plus MMX instruction set support.
+    - `pentium-mmx` -- Same as `pentium` plus MMX instruction set support.
       Very few games use MMX instructions; it's mostly only useful for
       demoscene productions.
 
