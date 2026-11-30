@@ -421,7 +421,7 @@ memsize = 32
 [cpu]
 # 3D games at 640x480 or higher require up to 400000 for smooth gameplay
 cpu_cycles = 150000
-cputype = pentium_mmx
+cputype = pentium-mmx
 
 [sblaster]
 sbtype = sb16
