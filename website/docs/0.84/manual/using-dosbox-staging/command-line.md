@@ -183,6 +183,12 @@ dosbox [OPTIONS...] [PATH]
 :   Run the specified DOS command before handling [`PATH`](#path). Multiple
     `-c` options can be specified.
 
+    The commands run in the order they were specified on the command line,
+    after the `[autoexec]` sections of the primary and local configuration
+    files, interleaved with the `[autoexec]` sections of any `--conf`
+    files. For example, `dosbox --conf game.conf -c "game.exe"` first
+    runs the `[autoexec]` section of `game.conf`, then `game.exe`.
+
 
 ##### `--noautoexec`
 
