@@ -185,6 +185,40 @@ TEST_F(DosShell_CMDSTest, CMD_ECHO_space_handling)
 	EXPECT_EQ(shell.GetOutput(), "    HI \r\n");
 }
 
+TEST_F(DosShell_CMDSTest, CMD_DELETE_IsParentDirRef)
+{
+	EXPECT_TRUE(is_parent_dir_ref(".."));
+	EXPECT_TRUE(is_parent_dir_ref(".. "));
+	EXPECT_TRUE(is_parent_dir_ref("..   "));
+	EXPECT_TRUE(is_parent_dir_ref("C:\\.."));
+	EXPECT_TRUE(is_parent_dir_ref("C:\\.. "));
+	EXPECT_TRUE(is_parent_dir_ref("C:.."));
+	EXPECT_TRUE(is_parent_dir_ref("SUB\\.."));
+	EXPECT_FALSE(is_parent_dir_ref("."));
+	EXPECT_FALSE(is_parent_dir_ref(""));
+	EXPECT_FALSE(is_parent_dir_ref("SUBDIR"));
+	EXPECT_FALSE(is_parent_dir_ref("..\\SUB"));
+	EXPECT_FALSE(is_parent_dir_ref("X.."));
+	EXPECT_FALSE(is_parent_dir_ref("..."));
+}
+
+TEST_F(DosShell_CMDSTest, CMD_DELETE_JoinEntryPath)
+{
+	EXPECT_EQ(join_entry_path("C:\\DIR", "FILE.TXT"), "C:\\DIR\\FILE.TXT");
+	EXPECT_EQ(join_entry_path("C:\\DIR\\", "FILE.TXT"),
+	          "C:\\DIR\\FILE.TXT");
+	EXPECT_EQ(join_entry_path("C:\\", "FILE.TXT"), "C:\\FILE.TXT");
+
+	const std::string long_dir(63, 'A');
+	const auto fits = join_entry_path("C:\\" + long_dir, "ABCDEFGH.TXT");
+	EXPECT_LT(fits.size(), DOS_PATHLENGTH);
+
+	const std::string longer_dir(64, 'A');
+	const auto overflows = join_entry_path("C:\\" + longer_dir,
+	                                        "ABCDEFGH.TXT");
+	EXPECT_GE(overflows.size(), DOS_PATHLENGTH);
+}
+
 TEST_F(DosShell_CMDSTest, CMD_FOR_basic)
 {
 	MockDosShell shell = {};

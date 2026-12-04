@@ -16,6 +16,7 @@
 #include <regex>
 #include <stack>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "config/config.h"
@@ -336,6 +337,29 @@ void DosShell::CMD_CLS(char* args)
 	CALLBACK_RunRealInt(0x10);
 }
 
+static bool is_parent_dir_ref(const std::string_view args)
+{
+	auto trimmed_len = args.size();
+	while (trimmed_len > 0 && args[trimmed_len - 1] == ' ') {
+		--trimmed_len;
+	}
+	return trimmed_len >= 2 && args[trimmed_len - 2] == '.' &&
+	       args[trimmed_len - 1] == '.' &&
+	       (trimmed_len == 2 || args[trimmed_len - 3] == '\\' ||
+	        args[trimmed_len - 3] == ':');
+}
+
+static std::string join_entry_path(const std::string& dir_path,
+                                   const std::string& entry_name)
+{
+	std::string entry_path = dir_path;
+	if (!entry_path.empty() && entry_path.back() != '\\') {
+		entry_path += '\\';
+	}
+	entry_path += entry_name;
+	return entry_path;
+}
+
 void DosShell::CMD_DELETE(char* args)
 {
 	HELP("DELETE");
@@ -379,29 +403,31 @@ void DosShell::CMD_DELETE(char* args)
 	const bool has_wildcard = strchr(args, '*') != nullptr ||
 	                          strchr(args, '?') != nullptr;
 
-	const auto args_len = strlen(args);
-	const bool is_parent_ref =
-	        args_len >= 2 && strcmp(args + args_len - 2, "..") == 0 &&
-	        (args_len == 2 || args[args_len - 3] == '\\' ||
-	         args[args_len - 3] == ':');
+	const bool is_parent_ref = is_parent_dir_ref(args);
 
-	const auto delete_files_in_dir = [this](const std::string& dir_path) {
-		if (dir_path.size() + 4 >= DOS_PATHLENGTH) {
+	const auto delete_file = [this](const std::string& file_path,
+	                                const bool is_read_only) {
+		if (is_read_only) {
+			WriteOut(MSG_Get("SHELL_ACCESS_DENIED"),
+			                 file_path.c_str());
+		} else if (!DOS_UnlinkFile(file_path.c_str())) {
+			WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"),
+			                 file_path.c_str());
+		}
+	};
+
+	const auto delete_files_in_dir = [&](const std::string& dir_path) {
+		std::string pattern = dir_path;
+		if (!pattern.empty() && pattern.back() != '\\') {
+			pattern += '\\';
+		}
+		pattern += "*.*";
+		if (pattern.size() >= DOS_PATHLENGTH) {
 			return;
 		}
-		char pattern[DOS_PATHLENGTH];
-		safe_strcpy(pattern, dir_path.c_str());
-		if (dir_path.back() != '\\') {
-			safe_strcat(pattern, "\\");
-		}
-		safe_strcat(pattern, "*.*");
 
-		char dir_full[DOS_PATHLENGTH];
-		safe_strcpy(dir_full, pattern);
-		char* dir_end = strrchr(dir_full, '\\') + 1;
-		*dir_end      = 0;
-
-		bool found = DOS_FindFirst(pattern, FatAttributeFlags::NotVolume);
+		bool found = DOS_FindFirst(pattern.c_str(),
+		                           FatAttributeFlags::NotVolume);
 		if (!found) {
 			return;
 		}
@@ -412,14 +438,15 @@ void DosShell::CMD_DELETE(char* args)
 		while (found) {
 			inner_result = {};
 			inner_dta.GetResult(inner_result);
-			strcpy(dir_end, inner_result.name.c_str());
-
-			if (inner_result.IsReadOnly()) {
-				WriteOut(MSG_Get("SHELL_ACCESS_DENIED"), dir_full);
-			} else if (!inner_result.IsDirectory()) {
-				if (!DOS_UnlinkFile(dir_full)) {
-					WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"), dir_full);
-				}
+			const auto entry_path =
+			        join_entry_path(dir_path, inner_result.name);
+			if (entry_path.size() >= DOS_PATHLENGTH) {
+				WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"),
+				         entry_path.c_str());
+			} else if (!inner_result.IsDirectory() ||
+			           inner_result.IsReadOnly()) {
+				delete_file(entry_path,
+				            inner_result.IsReadOnly());
 			}
 			found = DOS_FindNext();
 		}
@@ -432,15 +459,13 @@ void DosShell::CMD_DELETE(char* args)
 		dta.GetResult(search_result);
 		strcpy(end, search_result.name.c_str());
 
-		if (search_result.IsReadOnly()) {
-			WriteOut(MSG_Get("SHELL_ACCESS_DENIED"), full);
-
-		} else if (search_result.IsDirectory()) {
+		if (search_result.IsDirectory() &&
+		    !search_result.IsReadOnly()) {
 			if (!has_wildcard && !is_parent_ref) {
 				dirs_to_empty.emplace_back(full);
 			}
-		} else if (!DOS_UnlinkFile(full)) {
-			WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"), full);
+		} else {
+			delete_file(full, search_result.IsReadOnly());
 		}
 		res = DOS_FindNext();
 	}
