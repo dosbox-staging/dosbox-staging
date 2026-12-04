@@ -189,6 +189,10 @@ dosbox [OPTIONS...] [PATH]
     files. For example, `dosbox --conf game.conf -c "game.exe"` first
     runs the `[autoexec]` section of `game.conf`, then `game.exe`.
 
+    Under [`--securemode`](#securemode), the `[autoexec]` sections run
+    after secure mode is enabled instead, so they are no longer
+    interleaved with the `-c` commands.
+
 
 ##### `--noautoexec`
 
@@ -267,6 +271,11 @@ dosbox [OPTIONS...] [PATH]
 ##### `--securemode`
 
 :   Enable secure mode, which disables the `MOUNT` and `IMGMOUNT` commands.
+
+    The `[autoexec]` sections of configuration files run after secure mode
+    is enabled, so `MOUNT` and `IMGMOUNT` commands in them stay disabled.
+    `-c` commands given on the command line still run before secure mode
+    is enabled.
 
 
 ##### `--socket <num>`

@@ -73,6 +73,7 @@ enum class Placement {
 	CommandsBeforeSecureMode,
 	// Command to enable secure mode
 	SecureModeCommand,
+	AutoexecSectionAfterSecureMode,
 	// Final commands to boot guest OS or start given program or BAT file
 	CommandsAfterAutoexecSection,
 };
@@ -186,6 +187,7 @@ static void create_autoexec_bat_utf8()
 			}
 			break;
 		case Placement::AutoexecSection:
+		case Placement::AutoexecSectionAfterSecureMode:
 			if (!is_pushing_autoexec_section) {
 				push_header(header_autoexec_section);
 				is_pushing_generated        = false;
@@ -451,6 +453,12 @@ AutoExecModule::AutoExecModule()
 	}
 
 	std::set<const ParsedAutoexecSection*> executed_sections = {};
+	auto primary_autoexec_placement = Placement::AutoexecSection;
+	auto conf_autoexec_placement    = Placement::CommandsBeforeSecureMode;
+	if (has_option_securemode) {
+		primary_autoexec_placement = Placement::AutoexecSectionAfterSecureMode;
+		conf_autoexec_placement    = Placement::AutoexecSectionAfterSecureMode;
+	}
 	if (run_autoexec_sections) {
 		for (const auto& section : parsed_sections) {
 			if ((section.source_type == "primary" ||
@@ -458,7 +466,7 @@ AutoExecModule::AutoExecModule()
 			    should_run_section(section)) {
 				ProcessConfigFile(section.data,
 				                  section.source_name,
-				                  Placement::AutoexecSection);
+				                  primary_autoexec_placement);
 				executed_sections.insert(&section);
 			}
 		}
@@ -479,7 +487,7 @@ AutoExecModule::AutoExecModule()
 			continue;
 		}
 		ProcessConfigFile(section->data, section->source_name,
-		                  Placement::CommandsBeforeSecureMode);
+		                  conf_autoexec_placement);
 	}
 
 	// Enable secure boot if needed
