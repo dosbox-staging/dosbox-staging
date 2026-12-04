@@ -647,6 +647,27 @@ bool write_guest_string(const uint16_t seg, const uint16_t off, const std::strin
 	return write_guest(seg, off, s.c_str(), static_cast<uint32_t>(s.size() + 1));
 }
 
+/*
+ * MS-DOS keeps the current directory within 63 characters (what INT 21h
+ * 47h returns into its 64 byte buffer, drive and leading backslash not
+ * counted) and refuses CHDIR and MKDIR beyond that. DOSBox allows up to
+ * DOS_PATHLENGTH - 1, so 47h could return more than GEOS's DOS drivers
+ * have room for (64/66 byte buffers, one on the stack). For GEOS, the fast
+ * path keeps the DOS limit; DOS programs keep DOSBox's.
+ */
+constexpr size_t DosMaxCurDir = 63;
+
+/** Does the directory a DOS path names stay within DosMaxCurDir? */
+bool dos_dir_fits(const char* path)
+{
+	char full[DOS_PATHLENGTH] = {};
+	uint8_t drive = 0;
+	if (!DOS_MakeName(path, full, &drive)) {
+		return true; // let the DOS call report its own error
+	}
+	return strlen(full) <= DosMaxCurDir;
+}
+
 Outcome lfn_fail(Regs& r, const uint16_t err)
 {
 	DOS_SetError(err);
@@ -1253,9 +1274,14 @@ Outcome lfn_path_call(Regs& r)
 		// 8.3 semantics through the DOS core
 		const char* p = path.c_str();
 		switch (fn) {
-		case 0x39: r.result(DOS_MakeDir(p)); break;
+		case 0x39:
+		case 0x3b:
+			if (!dos_dir_fits(p)) {
+				return lfn_fail(r, DOSERR_PATH_NOT_FOUND);
+			}
+			r.result(fn == 0x39 ? DOS_MakeDir(p) : DOS_ChangeDir(p));
+			break;
 		case 0x3a: r.result(DOS_RemoveDir(p)); break;
-		case 0x3b: r.result(DOS_ChangeDir(p)); break;
 		case 0x41: r.result(DOS_UnlinkFile(p)); break;
 		default: {
 			FatAttributeFlags a = {};
@@ -1286,7 +1312,15 @@ Outcome lfn_path_call(Regs& r)
 		if (!stdfs::create_directory(host, ec)) {
 			return lfn_fail(r, DOSERR_ACCESS_DENIED);
 		}
-		t.dir.ld->dirCache.CacheOut((t.dir.cache + native).c_str(), true);
+		const std::string cpath = t.dir.cache + native;
+		t.dir.ld->dirCache.CacheOut(cpath.c_str(), true);
+		// The DOS short path of the new directory must stay reachable
+		const std::string alias = short_name_of(*t.dir.ld, cpath, native);
+		if (alias.empty() || !dos_dir_fits(lfn_short_path(t.dir, alias).c_str())) {
+			stdfs::remove(host, ec);
+			t.dir.ld->dirCache.CacheOut(cpath.c_str(), true);
+			return lfn_fail(r, DOSERR_PATH_NOT_FOUND);
+		}
 		resync_dos(lfn_short_path(t.dir, "X").c_str(), false);
 		r.ok();
 		return Outcome::Handled;
@@ -1299,6 +1333,9 @@ Outcome lfn_path_call(Regs& r)
 			lfn_descend(t.dir, t.entry);
 		}
 		const std::string dir = lfn_short_path(t.dir);
+		if (!dos_dir_fits(dir.c_str())) {
+			return lfn_fail(r, DOSERR_PATH_NOT_FOUND);
+		}
 		r.result(DOS_ChangeDir(dir.c_str()));
 		if (!r.cf) {
 			watch_dos(dir.c_str(), true);
@@ -1465,6 +1502,11 @@ static Outcome execute_int21(Regs& r)
 	case 0x41: // UNLINK
 		if (!read_guest_string(r.ds, r.dx, name1)) {
 			return Outcome::NotHandled;
+		}
+		if ((r.ah() == 0x39 || r.ah() == 0x3b) && !dos_dir_fits(name1)) {
+			DOS_SetError(DOSERR_PATH_NOT_FOUND);
+			r.fail();
+			return Outcome::Handled;
 		}
 		switch (r.ah()) {
 		case 0x39:
