@@ -25,6 +25,11 @@ enum class StartupVerbosity {
 };
 // clang-format on
 
+struct StartupArgument {
+	bool is_config_file = false;
+	std::string value = {};
+};
+
 struct CommandLineArguments {
 	bool printconf       = false;
 	bool noprimaryconf   = false;
@@ -49,11 +54,27 @@ struct CommandLineArguments {
 	std::string machine                              = {};
 	std::vector<std::string> conf                    = {};
 	std::vector<std::string> set                     = {};
+	std::vector<StartupArgument> startup_order       = {};
 	std::optional<std::vector<std::string>> editconf = {};
 
 	std::optional<int> socket           = {};
 	std::optional<int> wait_pid         = {};
 	std::optional<std::string> log_name = {};
+};
+
+struct ParsedAutoexecSection {
+	std::string source_type     = {};
+	std::string source_name     = {};
+	std_fs::path canonical_path = {};
+	std::string data            = {};
+
+	void AppendLine(const std::string& line)
+	{
+		if (!data.empty()) {
+			data += "\n";
+		}
+		data += line;
+	}
 };
 
 class Config {
@@ -77,6 +98,8 @@ public:
 	std::vector<std::string> startup_params                 = {};
 	std::vector<std::string> config_files                   = {};
 	std::vector<std_fs::path> loaded_config_paths_canonical = {};
+
+	std::vector<ParsedAutoexecSection> parsed_autoexec_sections = {};
 
 	Config(CommandLine* cmd)
 	        : cmdline(cmd),
