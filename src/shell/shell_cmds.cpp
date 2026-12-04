@@ -339,14 +339,22 @@ void DosShell::CMD_CLS(char* args)
 
 static bool is_parent_dir_ref(const std::string_view args)
 {
-	auto trimmed_len = args.size();
-	while (trimmed_len > 0 && args[trimmed_len - 1] == ' ') {
-		--trimmed_len;
+	const auto prev_non_space = [&args](size_t pos) {
+		while (pos > 0 && args[pos - 1] == ' ') {
+			--pos;
+		}
+		return pos;
+	};
+	auto pos = prev_non_space(args.size());
+	if (pos < 1 || args[pos - 1] != '.') {
+		return false;
 	}
-	return trimmed_len >= 2 && args[trimmed_len - 2] == '.' &&
-	       args[trimmed_len - 1] == '.' &&
-	       (trimmed_len == 2 || args[trimmed_len - 3] == '\\' ||
-	        args[trimmed_len - 3] == ':');
+	pos = prev_non_space(pos - 1);
+	if (pos < 1 || args[pos - 1] != '.') {
+		return false;
+	}
+	pos = prev_non_space(pos - 1);
+	return pos == 0 || args[pos - 1] == '\\' || args[pos - 1] == ':';
 }
 
 static std::string join_entry_path(const std::string& dir_path,
@@ -358,6 +366,14 @@ static std::string join_entry_path(const std::string& dir_path,
 	}
 	entry_path += entry_name;
 	return entry_path;
+}
+
+static size_t dos_relative_len(const std::string& path)
+{
+	if (path.size() >= 2 && path[1] == ':') {
+		return path.size() - 2;
+	}
+	return path.size();
 }
 
 void DosShell::CMD_DELETE(char* args)
@@ -417,12 +433,8 @@ void DosShell::CMD_DELETE(char* args)
 	};
 
 	const auto delete_files_in_dir = [&](const std::string& dir_path) {
-		std::string pattern = dir_path;
-		if (!pattern.empty() && pattern.back() != '\\') {
-			pattern += '\\';
-		}
-		pattern += "*.*";
-		if (pattern.size() >= DOS_PATHLENGTH) {
+		const std::string pattern = join_entry_path(dir_path, "*.*");
+		if (dos_relative_len(pattern) >= DOS_PATHLENGTH) {
 			return;
 		}
 

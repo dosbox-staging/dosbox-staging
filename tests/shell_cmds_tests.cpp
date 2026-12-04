@@ -194,10 +194,14 @@ TEST_F(DosShell_CMDSTest, CMD_DELETE_IsParentDirRef)
 	EXPECT_TRUE(is_parent_dir_ref("C:\\.. "));
 	EXPECT_TRUE(is_parent_dir_ref("C:.."));
 	EXPECT_TRUE(is_parent_dir_ref("SUB\\.."));
+	EXPECT_TRUE(is_parent_dir_ref("C:\\PARENT\\CHILD\\ .."));
+	EXPECT_TRUE(is_parent_dir_ref("C:\\ .."));
+	EXPECT_TRUE(is_parent_dir_ref(". ."));
 	EXPECT_FALSE(is_parent_dir_ref("."));
 	EXPECT_FALSE(is_parent_dir_ref(""));
 	EXPECT_FALSE(is_parent_dir_ref("SUBDIR"));
 	EXPECT_FALSE(is_parent_dir_ref("..\\SUB"));
+	EXPECT_FALSE(is_parent_dir_ref(".. \\SUB"));
 	EXPECT_FALSE(is_parent_dir_ref("X.."));
 	EXPECT_FALSE(is_parent_dir_ref("..."));
 }
@@ -217,6 +221,27 @@ TEST_F(DosShell_CMDSTest, CMD_DELETE_JoinEntryPath)
 	const auto overflows = join_entry_path("C:\\" + longer_dir,
 	                                        "ABCDEFGH.TXT");
 	EXPECT_GE(overflows.size(), DOS_PATHLENGTH);
+}
+
+TEST_F(DosShell_CMDSTest, CMD_DELETE_DosRelativeLen)
+{
+	EXPECT_EQ(dos_relative_len("C:\\DIR\\*.*"), 8);
+	EXPECT_EQ(dos_relative_len("C:\\"), 1);
+	EXPECT_EQ(dos_relative_len("DIR\\*.*"), 7);
+}
+
+TEST_F(DosShell_CMDSTest, CMD_DELETE_LongDirSearchPattern)
+{
+	const std::string long_dir(73, 'A');
+	const std::string dir_path = "C:\\" + long_dir;
+	EXPECT_EQ(dir_path.size(), 76);
+
+	const auto pattern = join_entry_path(dir_path, "*.*");
+	EXPECT_EQ(pattern.size(), DOS_PATHLENGTH);
+	EXPECT_LT(dos_relative_len(pattern), DOS_PATHLENGTH);
+
+	const auto entry_path = join_entry_path(dir_path, "X");
+	EXPECT_LT(entry_path.size(), DOS_PATHLENGTH);
 }
 
 TEST_F(DosShell_CMDSTest, CMD_FOR_basic)
