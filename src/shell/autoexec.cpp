@@ -271,10 +271,12 @@ struct AutoMountSettings {
 
 static const ParsedAutoexecSection* find_conf_autoexec_section(
         const std::string& conf_name,
-        const std::vector<ParsedAutoexecSection>& sections)
+        const std::vector<ParsedAutoexecSection>& sections,
+        const std::set<const ParsedAutoexecSection*>& executed_sections)
 {
 	for (const auto& section : sections) {
-		if (section.source_name == conf_name) {
+		if (section.source_name == conf_name &&
+		    !executed_sections.count(&section)) {
 			return &section;
 		}
 	}
@@ -283,7 +285,8 @@ static const ParsedAutoexecSection* find_conf_autoexec_section(
 	const auto canonical_path = std_fs::canonical(conf_name, ec);
 	if (!ec) {
 		for (const auto& section : sections) {
-			if (section.canonical_path == canonical_path) {
+			if (section.canonical_path == canonical_path &&
+			    !executed_sections.count(&section)) {
 				return &section;
 			}
 		}
@@ -291,7 +294,8 @@ static const ParsedAutoexecSection* find_conf_autoexec_section(
 
 	const auto file_name = std_fs::path(conf_name).filename();
 	for (const auto& section : sections) {
-		if (std_fs::path(section.source_name).filename() == file_name) {
+		if (std_fs::path(section.source_name).filename() == file_name &&
+		    !executed_sections.count(&section)) {
 			return &section;
 		}
 	}
@@ -481,7 +485,7 @@ AutoExecModule::AutoExecModule()
 			continue;
 		}
 		const auto* section = find_conf_autoexec_section(
-		        startup_arg.value, parsed_sections);
+		        startup_arg.value, parsed_sections, executed_sections);
 		if (!section || !should_run_section(*section) ||
 		    !executed_sections.insert(section).second) {
 			continue;

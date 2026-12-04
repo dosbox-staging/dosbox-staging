@@ -191,7 +191,8 @@ dosbox [OPTIONS...] [PATH]
 
     Under [`--securemode`](#securemode), the `[autoexec]` sections run
     after secure mode is enabled instead, so they are no longer
-    interleaved with the `-c` commands.
+    interleaved with the `-c` commands. This does not apply when a boot
+    image is given as `PATH`, in which case secure mode is skipped.
 
 
 ##### `--noautoexec`
@@ -276,6 +277,10 @@ dosbox [OPTIONS...] [PATH]
     is enabled, so `MOUNT` and `IMGMOUNT` commands in them stay disabled.
     `-c` commands given on the command line still run before secure mode
     is enabled.
+
+    This does not apply when a boot image is given as `PATH`: booting is
+    not allowed in secure mode, so secure mode is skipped and the
+    `[autoexec]` sections run without it.
 
 
 ##### `--socket <num>`
