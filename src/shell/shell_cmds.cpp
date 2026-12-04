@@ -435,6 +435,8 @@ void DosShell::CMD_DELETE(char* args)
 	const auto delete_files_in_dir = [&](const std::string& dir_path) {
 		const std::string pattern = join_entry_path(dir_path, "*.*");
 		if (dos_relative_len(pattern) >= DOS_PATHLENGTH) {
+			WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"),
+			         dir_path.c_str());
 			return;
 		}
 
@@ -452,7 +454,7 @@ void DosShell::CMD_DELETE(char* args)
 			inner_dta.GetResult(inner_result);
 			const auto entry_path =
 			        join_entry_path(dir_path, inner_result.name);
-			if (entry_path.size() >= DOS_PATHLENGTH) {
+			if (dos_relative_len(entry_path) >= DOS_PATHLENGTH) {
 				WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"),
 				         entry_path.c_str());
 			} else if (!inner_result.IsDirectory() ||
