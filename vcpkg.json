@@ -19,6 +19,7 @@
         "ibus",
         "vulkan",
         "wayland",
+        "wayland-libdecor",
         "x11"
       ]
     },
@@ -43,5 +44,5 @@
       "host": true
     }
   ],
-  "builtin-baseline": "5f96cd15fd745122cf27e0524606d6c1efc5fd07"
+  "builtin-baseline": "486a3d0c50d99d9a58d1bbe479a846f62d831c6f"
 }
