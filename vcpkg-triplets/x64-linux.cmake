@@ -4,6 +4,12 @@ set(VCPKG_LIBRARY_LINKAGE static)
 
 set(VCPKG_CMAKE_SYSTEM_NAME Linux)
 
+# Use the system's alsa-lib at runtime; it must match the system's ALSA config
+# files (see #5193).
+if(PORT STREQUAL "alsa")
+    set(VCPKG_LIBRARY_LINKAGE dynamic)
+endif()
+
 # Since microsoft/vcpkg#53196, the sdl3 port forces these optional features
 # off, which breaks relative mouse mode on X11 (XInput2), among other things.
 # Restore SDL's defaults so they're auto-detected from the host again; the
