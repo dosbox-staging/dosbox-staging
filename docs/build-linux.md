@@ -130,8 +130,14 @@ Release build:
 ```bash
 sudo apt-get install git build-essential pkg-config cmake curl ninja-build \
              autoconf autoconf-archive automake bison libtool libgl1-mesa-dev \
-             libsdl2-dev python3-venv
+             libsdl2-dev libasound2-dev python3-venv
 ```
+
+### Install the ALSA development package
+
+vcpkg provides all other library dependencies, but ALSA must come from your
+system (`libasound2-dev` on Debian-based systems, `alsa-lib` on Arch,
+`alsa-lib-devel` on Fedora).
 
 ### Install the vcpkg tool
 
