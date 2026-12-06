@@ -9,7 +9,8 @@ recommend because they're CI-tested and produce a binary using consistent
 compiler flags. Run `cmake --list-presets` to list the presets.
 
 The vcpkg presets are used by the team to provide our official binaries, which
-are intended to be run on different distros — they only depend on glibc.
+are intended to be run on different distros — they only depend on glibc, the
+C++ runtime and the ALSA library, which all desktop distros include.
 
 ## Packaging
 
