@@ -1,0 +1,6 @@
+{
+  "name": "alsa",
+  "version-string": "system",
+  "description": "Uses the system's alsa-lib instead of building it",
+  "supports": "linux"
+}
