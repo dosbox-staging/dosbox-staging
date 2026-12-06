@@ -131,6 +131,12 @@ for installation instructions of the build tools required by vcpkg.
 On Linux systems the C++ compiler is usually available through some meta-package
 (`build-essential` for Debian-based systems, `base-devel` for Arch, etc.).
 
+### Install the ALSA development package
+
+vcpkg provides all other library dependencies, but ALSA must come from your
+system (`libasound2-dev` on Debian-based systems, `alsa-lib` on Arch,
+`alsa-lib-devel` on Fedora).
+
 ### Install the vcpkg tool
 
 The library dependencies are built and provided by
