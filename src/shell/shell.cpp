@@ -818,7 +818,7 @@ void SHELL_InitAndRun()
 	        "Display a list of files and subdirectories in a directory.\n");
 	MSG_Add("SHELL_CMD_DIR_HELP_LONG",
 	        "Usage:\n"
-	        "  [color=light-green]dir[reset] [color=light-cyan][PATTERN][reset] [/w] \\[/b] [/p] [ad] [a-d] [/o[color=white]ORDER[reset]]\n"
+	        "  [color=light-green]dir[reset] [color=light-cyan][PATTERN][reset] [/w] \\[/b] [/p] [/a] [/ad] [/a-d] [/o[color=white]ORDER[reset]]\n"
 	        "\n"
 	        "Parameters:\n"
 	        "  [color=light-cyan]PATTERN[reset]  either an exact filename or an inexact filename with wildcards, which\n"
@@ -830,10 +830,12 @@ void SHELL_InitAndRun()
 	        "  /w       list 5 files/directories in a row;  /b       list the names only\n"
 	        "  /o[color=white]ORDER[reset]  order the list (see above);         /p       pause after each screen\n"
 	        "  /ad      list all directories;               /a-d     list all files\n"
+	        "  /a       list all files and directories, including hidden and system entries\n"
 	        "\n"
 	        "Notes:\n"
 	        "  Running [color=light-green]dir[reset] without an argument lists all files and subdirectories in the\n"
-	        "  current directory, which is the same as [color=light-green]dir[reset] [color=light-cyan]*.*[reset].\n"
+	        "  current directory, just like [color=light-green]dir[reset] [color=light-cyan]*.*[reset]. Hidden and system entries are excluded\n"
+	        "  unless DIRCMD supplies /a, /ad, or /a-d.\n"
 	        "\n"
 	        "Examples:\n"
 	        "  [color=light-green]dir[reset] [color=light-cyan][reset]\n"

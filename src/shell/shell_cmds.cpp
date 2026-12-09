@@ -899,6 +899,10 @@ void DosShell::CMD_DIR(char* args)
 
 	bool has_option_all_dirs  = scan_and_remove_cmdline_switch(args, "AD");
 	bool has_option_all_files = scan_and_remove_cmdline_switch(args, "A-D");
+	bool has_option_all = false;
+	while (scan_and_remove_cmdline_switch(args, "A")) {
+		has_option_all = true;
+	}
 
 	// Sorting flags
 	bool option_reverse          = false;
@@ -990,8 +994,11 @@ void DosShell::CMD_DIR(char* args)
 	dos.dta(dos.tables.tempdta);
 	DOS_DTA dta(dos.dta());
 
-	bool ret = DOS_FindFirst(pattern.c_str(), FatAttributeFlags::NotVolume);
-	if (!ret) {
+	const auto search_attr = (has_option_all || has_option_all_dirs ||
+	                          has_option_all_files)
+	                               ? FatAttributeFlags::NotVolume
+	                               : FatAttributeFlags::Directory;
+	if (!DOS_FindFirst(pattern.c_str(), search_attr)) {
 		if (!has_option_bare) {
 			output.AddString(MSG_Get("SHELL_FILE_NOT_FOUND"),
 			                 pattern.c_str());
