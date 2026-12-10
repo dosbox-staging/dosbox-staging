@@ -132,11 +132,36 @@ for installation instructions of the build tools required by vcpkg.
 On Linux systems the C++ compiler is usually available through some meta-package
 (`build-essential` for Debian-based systems, `base-devel` for Arch, etc.).
 
-### Install the ALSA development package
+### Install the system development packages
 
-vcpkg provides all other library dependencies, but ALSA must come from your
-system (`libasound2-dev` on Debian-based systems, `alsa-lib` on Arch,
-`alsa-lib-devel` on Fedora).
+vcpkg builds most library dependencies, but the following ones must come from
+your system, including their development packages. The build fails if any of
+them is missing.
+
+- ALSA
+- OpenGL
+- EGL
+- X11, with the Xcursor, Xext, Xfixes, Xi, Xrandr, Xrender, and XTest
+  extensions
+- Wayland
+- xkbcommon
+- libdecor
+- udev
+- IBus
+- libthai
+- sndio
+
+On Debian-based systems:
+
+```shell
+sudo apt install libasound2-dev libgl-dev libegl-dev libx11-dev libxext-dev \
+    libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxrender-dev \
+    libxtst-dev libwayland-dev libxkbcommon-dev libdecor-0-dev libudev-dev \
+    libibus-1.0-dev libthai-dev libsndio-dev
+```
+
+If you're using a different distribution, adjust the package names
+accordingly.
 
 ### Install the vcpkg tool
 
