@@ -25,95 +25,7 @@
 
 CHECK_NARROWING();
 
-void SHOWPIC::Run(void)
-{
-	// Print usage
-	if (HelpRequested()) {
-		MoreOutputStrings output(*this);
-		output.AddString(MSG_Get("PROGRAM_SHOWPIC_HELP"));
-		output.AddString("\n");
-		output.AddString(MSG_Get("PROGRAM_SHOWPIC_HELP_LONG"));
-		output.Display();
-		return;
-	}
-
-	if (svga_type != SvgaType::S3) {
-		WriteOut(MSG_Get("PROGRAM_SHOWPIC_SVGA_S3_REQUIRED"));
-		return;
-	}
-
-	// Check if Windows is running
-	if (WINDOWS_IsStarted()) {
-		WriteOut(MSG_Get("SHELL_CANT_RUN_UNDER_WINDOWS"));
-		return;
-	}
-
-	// Load & show image
-	const auto args = cmd->GetArguments();
-	if (args.empty()) {
-		WriteOut(MSG_Get("SHELL_MISSING_PARAMETER"));
-		return;
-	}
-
-	const auto& filename = args[0];
-
-	char path[DOS_PATHLENGTH];
-	if (!DOS_Canonicalize(filename.c_str(), path)) {
-		WriteOut(MSG_Get("SHELL_ILLEGAL_PATH"));
-		return;
-	}
-
-	uint16_t handle = 0;
-	if (!DOS_OpenFile(path, 0, &handle)) {
-		WriteOut(MSG_Get("SHELL_FILE_NOT_FOUND"), path);
-		return;
-	}
-
-	auto surface = IMG_Load_IO(create_sdl_rwops_for_dos_file(handle), 1);
-	if (!surface) {
-		WriteOut(MSG_Get("PROGRAM_SHOWPIC_LOAD_ERROR"), path);
-		return;
-	}
-
-	auto palette = SDL_GetSurfacePalette(surface);
-
-	const auto is_paletted_image = (palette != nullptr);
-	if (!is_paletted_image) {
-		WriteOut(MSG_Get("PROGRAM_SHOWPIC_NOT_PALETTED_IMAGE"));
-		SDL_DestroySurface(surface);
-		return;
-	}
-
-	const auto last_video_mode = VGA_GetCurrentVideoMode().bios_mode_number;
-
-	const auto maybe_video_mode = GetClosestVideoMode(surface->w,
-	                                                  surface->h,
-	                                                  palette->ncolors);
-	if (!maybe_video_mode) {
-		WriteOut(MSG_Get("PROGRAM_SHOWPIC_IMAGE_TOO_LARGE"));
-		SDL_DestroySurface(surface);
-		return;
-	}
-	const auto& video_mode = *maybe_video_mode;
-
-	INT10_SetVideoMode(video_mode.mode);
-
-	// Wait 10 ms to avoid screen flicker caused by writing into the video
-	// memory before the mode change is completed.
-	WaitForTicks(10);
-
-	SetPalette(*palette);
-	DisplayImage(*surface, video_mode.swidth, video_mode.sheight);
-	WaitForKeypress();
-
-	// To avoid flicker when switching back to text mode
-	ClearScreen(video_mode.swidth, video_mode.sheight);
-
-	INT10_SetVideoMode(last_video_mode);
-	SDL_DestroySurface(surface);
-}
-
-void SHOWPIC::SetPalette(const SDL_Palette& palette) const
+static void set_vga_palette(const SDL_Palette& palette)
 {
 	// Ensure the 4 CGA colours are mapped to the first 4 VGA palette
 	// indices and the 16 EGA colours to the first 16 indices
@@ -135,9 +47,9 @@ void SHOWPIC::SetPalette(const SDL_Palette& palette) const
 	}
 }
 
-std::optional<VideoModeBlock> SHOWPIC::GetClosestVideoMode(const int width,
-                                                           const int height,
-                                                           const int num_colors) const
+static std::optional<VideoModeBlock> get_closest_video_mode(const int width,
+                                                            const int height,
+                                                            const int num_colors)
 {
 	std::optional<VideoModeBlock> best_mode = {};
 
@@ -203,8 +115,8 @@ std::optional<VideoModeBlock> SHOWPIC::GetClosestVideoMode(const int width,
 	return best_mode;
 }
 
-void SHOWPIC::DisplayImage(const SDL_Surface& surface, const int screen_width,
-                           const int screen_height) const
+static void display_image(const SDL_Surface& surface, const int screen_width,
+                          const int screen_height)
 {
 	auto pixel_data = reinterpret_cast<uint8_t*>(surface.pixels);
 
@@ -226,7 +138,7 @@ void SHOWPIC::DisplayImage(const SDL_Surface& surface, const int screen_width,
 	}
 }
 
-void SHOWPIC::ClearScreen(const uint16_t screen_width, const uint16_t screen_height) const
+static void clear_screen(const uint16_t screen_width, const uint16_t screen_height)
 {
 	for (uint16_t y = 0; y < screen_height; ++y) {
 		for (uint16_t x = 0; x < screen_width; ++x) {
@@ -235,7 +147,7 @@ void SHOWPIC::ClearScreen(const uint16_t screen_width, const uint16_t screen_hei
 	}
 }
 
-void SHOWPIC::WaitForTicks(const uint32_t num_ticks) const
+static void wait_for_ticks(const uint32_t num_ticks)
 {
 	const auto ticks_start = PIC_Ticks;
 
@@ -246,11 +158,99 @@ void SHOWPIC::WaitForTicks(const uint32_t num_ticks) const
 	}
 }
 
-void SHOWPIC::WaitForKeypress() const
+static void wait_for_keypress()
 {
 	uint8_t c;
 	uint16_t n = 1;
 	DOS_ReadFile(STDIN, &c, &n);
+}
+
+void SHOWPIC::Run(void)
+{
+	// Print usage
+	if (HelpRequested()) {
+		MoreOutputStrings output(*this);
+		output.AddString(MSG_Get("PROGRAM_SHOWPIC_HELP"));
+		output.AddString("\n");
+		output.AddString(MSG_Get("PROGRAM_SHOWPIC_HELP_LONG"));
+		output.Display();
+		return;
+	}
+
+	if (svga_type != SvgaType::S3) {
+		WriteOut(MSG_Get("PROGRAM_SHOWPIC_SVGA_S3_REQUIRED"));
+		return;
+	}
+
+	// Check if Windows is running
+	if (WINDOWS_IsStarted()) {
+		WriteOut(MSG_Get("SHELL_CANT_RUN_UNDER_WINDOWS"));
+		return;
+	}
+
+	// Load & show image
+	const auto args = cmd->GetArguments();
+	if (args.empty()) {
+		WriteOut(MSG_Get("SHELL_MISSING_PARAMETER"));
+		return;
+	}
+
+	const auto& filename = args[0];
+
+	char path[DOS_PATHLENGTH];
+	if (!DOS_Canonicalize(filename.c_str(), path)) {
+		WriteOut(MSG_Get("SHELL_ILLEGAL_PATH"));
+		return;
+	}
+
+	uint16_t handle = 0;
+	if (!DOS_OpenFile(path, 0, &handle)) {
+		WriteOut(MSG_Get("SHELL_FILE_NOT_FOUND"), path);
+		return;
+	}
+
+	auto surface = IMG_Load_IO(create_sdl_rwops_for_dos_file(handle), 1);
+	if (!surface) {
+		WriteOut(MSG_Get("PROGRAM_SHOWPIC_LOAD_ERROR"), path);
+		return;
+	}
+
+	auto palette = SDL_GetSurfacePalette(surface);
+
+	const auto is_paletted_image = (palette != nullptr);
+	if (!is_paletted_image) {
+		WriteOut(MSG_Get("PROGRAM_SHOWPIC_NOT_PALETTED_IMAGE"));
+		SDL_DestroySurface(surface);
+		return;
+	}
+
+	const auto last_video_mode = VGA_GetCurrentVideoMode().bios_mode_number;
+
+	const auto maybe_video_mode = get_closest_video_mode(surface->w,
+	                                                     surface->h,
+	                                                     palette->ncolors);
+	if (!maybe_video_mode) {
+		WriteOut(MSG_Get("PROGRAM_SHOWPIC_IMAGE_TOO_LARGE"));
+		SDL_DestroySurface(surface);
+		return;
+	}
+	const auto& video_mode = *maybe_video_mode;
+
+	INT10_SetVideoMode(video_mode.mode);
+
+	// Wait 10 ms to avoid screen flicker caused by writing into the video
+	// memory before the mode change is completed.
+	wait_for_ticks(10);
+
+	set_vga_palette(*palette);
+	display_image(*surface, video_mode.swidth, video_mode.sheight);
+	wait_for_keypress();
+
+	// To avoid flicker when switching back to text mode
+	clear_screen(video_mode.swidth, video_mode.sheight);
+
+	INT10_SetVideoMode(last_video_mode);
+	SDL_DestroySurface(surface);
 }
 
 void SHOWPIC::AddMessages()
