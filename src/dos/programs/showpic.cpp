@@ -80,16 +80,38 @@ static std::vector<VideoModeBlock> filter_video_modes(
 	return filtered_modes;
 }
 
+static bool is_supported_adapter()
+{
+	switch (machine) {
+	case MachineType::Ega: return true;
+	case MachineType::Vga: return svga_type == SvgaType::S3;
+	default: return false;
+	}
+}
+
 static std::vector<VideoModeBlock> get_candidate_video_modes(const int num_colors)
 {
-	// Modes with fewer colours have lower mode numbers, so we'll pick the
-	// mode that has just enough colours to display the picture (e.g., a
-	// CGA mode if the image has only up to 4 colours).
-	//
-	return filter_video_modes(ModeList_VGA, [&](const VideoModeBlock& mode) {
-		return !is_monochrome_mode(mode) &&
-		       has_enough_colors(mode.type, num_colors);
-	});
+	switch (machine) {
+	case MachineType::Ega:
+		// Only the 16-colour modes are used, regardless of the number
+		// of colours in the image
+		return filter_video_modes(ModeList_EGA, [](const VideoModeBlock& mode) {
+			return mode.type == M_EGA && !is_monochrome_mode(mode);
+		});
+
+	case MachineType::Vga:
+		// Modes with fewer colours have lower mode numbers, so we'll
+		// pick the mode that has just enough colours to display the
+		// picture (e.g., a CGA mode if the image has only up to 4
+		// colours).
+		//
+		return filter_video_modes(ModeList_VGA, [&](const VideoModeBlock& mode) {
+			return !is_monochrome_mode(mode) &&
+			       has_enough_colors(mode.type, num_colors);
+		});
+
+	default: assertm(false, "Unsupported machine type"); return {};
+	}
 }
 
 std::optional<VideoModeBlock> Showpic::FindClosestVideoMode(
@@ -174,6 +196,27 @@ static void wait_for_keypress()
 	DOS_ReadFile(STDIN, &c, &n);
 }
 
+static void set_video_mode(const VideoModeBlock& video_mode, const SDL_Palette& palette)
+{
+	// We wait 10 ms after the mode changes to avoid screen flicker caused
+	// by writing into the video memory before the mode change is completed.
+	switch (machine) {
+	case MachineType::Ega:
+		// Use the default palette
+		INT10_SetVideoMode(video_mode.mode);
+		wait_for_ticks(10);
+		break;
+
+	case MachineType::Vga:
+		INT10_SetVideoMode(video_mode.mode);
+		wait_for_ticks(10);
+		set_vga_palette(palette);
+		break;
+
+	default: assertm(false, "Unsupported machine type");
+	}
+}
+
 void SHOWPIC::Run(void)
 {
 	// Print usage
@@ -186,8 +229,8 @@ void SHOWPIC::Run(void)
 		return;
 	}
 
-	if (svga_type != SvgaType::S3) {
-		WriteOut(MSG_Get("PROGRAM_SHOWPIC_SVGA_S3_REQUIRED"));
+	if (!is_supported_adapter()) {
+		WriteOut(MSG_Get("PROGRAM_SHOWPIC_UNSUPPORTED_ADAPTER"));
 		return;
 	}
 
@@ -244,13 +287,7 @@ void SHOWPIC::Run(void)
 	}
 	const auto& video_mode = *maybe_video_mode;
 
-	INT10_SetVideoMode(video_mode.mode);
-
-	// Wait 10 ms to avoid screen flicker caused by writing into the video
-	// memory before the mode change is completed.
-	wait_for_ticks(10);
-
-	set_vga_palette(*palette);
+	set_video_mode(video_mode, *palette);
 	display_image(*surface, video_mode.swidth, video_mode.sheight);
 	wait_for_keypress();
 
@@ -283,8 +320,8 @@ void SHOWPIC::AddMessages()
 	        "  [color=light-green]showpic[reset] [color=light-cyan]image1.png[reset]\n"
 	        "  [color=light-green]showpic[reset] [color=light-cyan]d:\\pics\\gods.iff[reset]\n");
 
-	MSG_Add("PROGRAM_SHOWPIC_SVGA_S3_REQUIRED",
-	        "This program requires an S3 SVGA adapter.\n");
+	MSG_Add("PROGRAM_SHOWPIC_UNSUPPORTED_ADAPTER",
+	        "This program requires an EGA or S3 SVGA adapter.\n");
 
 	MSG_Add("PROGRAM_SHOWPIC_LOAD_ERROR", "Error loading image '%s'\n");
 

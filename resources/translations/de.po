@@ -11938,7 +11938,7 @@ msgstr ""
 
 #: src/dos/programs/showpic.cpp:278
 #, c-format, no-wrap
-msgctxt "PROGRAM_SHOWPIC_SVGA_S3_REQUIRED"
+msgctxt "PROGRAM_SHOWPIC_UNSUPPORTED_ADAPTER"
 msgid "This program requires an S3 SVGA adapter.\n"
 msgstr "Für dieses Programm ist eine S3-SVGA-Grafikkarte erforderlich.\n"
 
