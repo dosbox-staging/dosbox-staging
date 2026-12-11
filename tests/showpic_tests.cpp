@@ -226,3 +226,21 @@ TEST(ShowpicTest, FindClosestCgaPalette_FewerThanFourColors)
 
 	EXPECT_EQ(FindClosestCgaPalette({}, CgaColors), CgaPalette{});
 }
+
+TEST(ShowpicTest, GetHerculesPixelOffset)
+{
+	// Each scanline of a group of four is in a different 8 KB bank
+	EXPECT_EQ(GetHerculesPixelOffset(0, 0), 0x0000);
+	EXPECT_EQ(GetHerculesPixelOffset(0, 1), 0x2000);
+	EXPECT_EQ(GetHerculesPixelOffset(0, 2), 0x4000);
+	EXPECT_EQ(GetHerculesPixelOffset(0, 3), 0x6000);
+	EXPECT_EQ(GetHerculesPixelOffset(0, 4), 90);
+	EXPECT_EQ(GetHerculesPixelOffset(0, 5), 0x2000 + 90);
+
+	// 8 pixels per byte
+	EXPECT_EQ(GetHerculesPixelOffset(7, 0), 0);
+	EXPECT_EQ(GetHerculesPixelOffset(8, 0), 1);
+	EXPECT_EQ(GetHerculesPixelOffset(719, 0), 89);
+
+	EXPECT_EQ(GetHerculesPixelOffset(719, 347), 0x6000 + 86 * 90 + 89);
+}

@@ -14,7 +14,9 @@
 #include "dos/dos.h"
 #include "dos/dos_windows.h"
 #include "dos/drives.h"
+#include "hardware/memory.h"
 #include "hardware/pic.h"
+#include "hardware/port.h"
 #include "hardware/timer.h"
 #include "hardware/video/vga.h"
 #include "ints/int10.h"
@@ -207,6 +209,73 @@ static void set_cga_palette(const CgaPalette& cga_palette)
 	INT10_SetColorSelect(get_cga_palette_id(cga_palette.color_set));
 }
 
+static VideoModeBlock get_hercules_graphics_mode()
+{
+	// This mode has no BIOS mode number
+	VideoModeBlock mode = {};
+
+	mode.type    = M_HERC_GFX;
+	mode.swidth  = 720;
+	mode.sheight = 348;
+
+	return mode;
+}
+
+static void set_hercules_graphics_mode()
+{
+	// Allow graphics mode; we only use the first page
+	IO_WriteB(0x3bf, 0x01);
+
+	// Graphics mode with the video output disabled while setting up the
+	// CRTC
+	IO_WriteB(0x3b8, 0x02);
+
+	constexpr std::array<uint8_t, 12> CrtcValues_720x348 = {
+	        0x35, 0x2d, 0x2e, 0x07, 0x5b, 0x02, 0x57, 0x57, 0x02, 0x03, 0x00, 0x00};
+
+	for (size_t i = 0; i < CrtcValues_720x348.size(); ++i) {
+		IO_WriteB(0x3b4, check_cast<uint8_t>(i));
+		IO_WriteB(0x3b5, CrtcValues_720x348[i]);
+	}
+
+	// Enable the video output
+	IO_WriteB(0x3b8, 0x0a);
+}
+
+int Showpic::GetHerculesPixelOffset(const int x, const int y)
+{
+	// The scanlines are interleaved across four 8 KB banks
+	constexpr auto NumBanks     = 4;
+	constexpr auto BankSize     = 8 * 1024;
+	constexpr auto BytesPerLine = 720 / 8;
+
+	return (y % NumBanks) * BankSize + (y / NumBanks) * BytesPerLine + x / 8;
+}
+
+static void put_hercules_pixel(const uint16_t x, const uint16_t y, const uint8_t color)
+{
+	constexpr uint16_t Segment = 0xb000;
+
+	const auto offset = check_cast<uint16_t>(
+	        Showpic::GetHerculesPixelOffset(x, y));
+	const auto mask = check_cast<uint8_t>(0x80 >> (x % 8));
+
+	const auto old_byte = real_readb(Segment, offset);
+	const auto new_byte = (color & 1) ? (old_byte | mask) : (old_byte & ~mask);
+
+	real_writeb(Segment, offset, check_cast<uint8_t>(new_byte));
+}
+
+static void put_pixel(const uint16_t x, const uint16_t y, const uint8_t color)
+{
+	if (is_machine_hercules()) {
+		put_hercules_pixel(x, y, color);
+	} else {
+		constexpr uint8_t Page = 0;
+		INT10_PutPixel(x, y, Page, color);
+	}
+}
+
 static bool is_monochrome_mode(const VideoModeBlock& mode)
 {
 	constexpr auto Monochrome_640x200 = 0x06;
@@ -240,6 +309,7 @@ static std::vector<VideoModeBlock> filter_video_modes(
 static bool is_supported_adapter()
 {
 	switch (machine) {
+	case MachineType::Hercules:
 	case MachineType::CgaMono:
 	case MachineType::CgaColor:
 	case MachineType::Ega: return true;
@@ -251,6 +321,8 @@ static bool is_supported_adapter()
 static std::vector<VideoModeBlock> get_candidate_video_modes(const int num_colors)
 {
 	switch (machine) {
+	case MachineType::Hercules: return {get_hercules_graphics_mode()};
+
 	case MachineType::CgaMono:
 	case MachineType::CgaColor:
 		// Use the 320x200 4-colour mode only; the 640x200 mode is
@@ -328,10 +400,9 @@ static void display_image(const SDL_Surface& surface, const int screen_width,
 
 	for (auto y = 0; y < surface.h; ++y) {
 		for (auto x = 0; x < surface.w; ++x) {
-			INT10_PutPixel(check_cast<uint16_t>(xoffs + x),
-			               check_cast<uint16_t>(yoffs + y),
-			               0,
-			               pixel_data[x]);
+			put_pixel(check_cast<uint16_t>(xoffs + x),
+			          check_cast<uint16_t>(yoffs + y),
+			          pixel_data[x]);
 		}
 		pixel_data += surface.pitch;
 	}
@@ -341,7 +412,7 @@ static void clear_screen(const uint16_t screen_width, const uint16_t screen_heig
 {
 	for (uint16_t y = 0; y < screen_height; ++y) {
 		for (uint16_t x = 0; x < screen_width; ++x) {
-			INT10_PutPixel(x, y, 0, 0);
+			put_pixel(x, y, 0);
 		}
 	}
 }
@@ -369,6 +440,11 @@ static void set_video_mode(const VideoModeBlock& video_mode, const SDL_Palette& 
 	// We wait 10 ms after the mode changes to avoid screen flicker caused
 	// by writing into the video memory before the mode change is completed.
 	switch (machine) {
+	case MachineType::Hercules:
+		set_hercules_graphics_mode();
+		wait_for_ticks(10);
+		break;
+
 	case MachineType::CgaMono:
 	case MachineType::CgaColor: {
 		// The palette determines whether we need mode 04h or 05h; both
@@ -500,7 +576,7 @@ void SHOWPIC::AddMessages()
 	        "  [color=light-green]showpic[reset] [color=light-cyan]d:\\pics\\gods.iff[reset]\n");
 
 	MSG_Add("PROGRAM_SHOWPIC_UNSUPPORTED_ADAPTER",
-	        "This program requires a CGA, EGA, or S3 SVGA adapter.\n");
+	        "This program requires a Hercules, CGA, EGA, or S3 SVGA adapter.\n");
 
 	MSG_Add("PROGRAM_SHOWPIC_LOAD_ERROR", "Error loading image '%s'\n");
 

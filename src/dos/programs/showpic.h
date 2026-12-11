@@ -51,6 +51,10 @@ struct CgaPalette {
 CgaPalette FindClosestCgaPalette(std::span<const Rgb666> image_colors,
                                  std::span<const Rgb666> cga_colors);
 
+// Returns the offset of the byte holding the pixel in the first page of the
+// 720x348 Hercules graphics mode
+int GetHerculesPixelOffset(const int x, const int y);
+
 } // namespace Showpic
 
 class SHOWPIC final : public Program {
