@@ -110,3 +110,119 @@ TEST(ShowpicTest, FindClosestColor_FirstColorWinsOnTies)
 	// Equally far from the last two colours
 	EXPECT_EQ(FindClosestColor(colors, {0x00, 0x20, 0x00}), 1);
 }
+
+// The canonical 16 CGA colours
+static const std::vector<Rgb666> CgaColors = {
+        {0x00, 0x00, 0x00},
+        {0x00, 0x00, 0x2a},
+        {0x00, 0x2a, 0x00},
+        {0x00, 0x2a, 0x2a},
+        {0x2a, 0x00, 0x00},
+        {0x2a, 0x00, 0x2a},
+        {0x2a, 0x15, 0x00},
+        {0x2a, 0x2a, 0x2a},
+        {0x15, 0x15, 0x15},
+        {0x15, 0x15, 0x3f},
+        {0x15, 0x3f, 0x15},
+        {0x15, 0x3f, 0x3f},
+        {0x3f, 0x15, 0x15},
+        {0x3f, 0x15, 0x3f},
+        {0x3f, 0x3f, 0x15},
+        {0x3f, 0x3f, 0x3f}
+};
+
+static constexpr auto Black        = 0;
+static constexpr auto Blue         = 1;
+static constexpr auto Green        = 2;
+static constexpr auto Cyan         = 3;
+static constexpr auto Red          = 4;
+static constexpr auto Magenta      = 5;
+static constexpr auto Brown        = 6;
+static constexpr auto LightGrey    = 7;
+static constexpr auto LightGreen   = 10;
+static constexpr auto LightCyan    = 11;
+static constexpr auto LightRed     = 12;
+static constexpr auto LightMagenta = 13;
+static constexpr auto Yellow       = 14;
+static constexpr auto White        = 15;
+
+static std::vector<Rgb666> to_cga_colors(const std::vector<int>& color_indices)
+{
+	std::vector<Rgb666> colors = {};
+	for (const auto index : color_indices) {
+		colors.push_back(CgaColors[index]);
+	}
+	return colors;
+}
+
+TEST(ShowpicTest, FindClosestCgaPalette_BiosDefault)
+{
+	const auto image_colors = to_cga_colors(
+	        {Black, LightCyan, LightMagenta, White});
+
+	EXPECT_EQ(FindClosestCgaPalette(image_colors, CgaColors), CgaPalette{});
+}
+
+TEST(ShowpicTest, FindClosestCgaPalette_AllColorSets)
+{
+	const auto palette = [](const CgaColorSet color_set,
+	                        const bool is_bright,
+	                        const int background_color) {
+		return CgaPalette{color_set, is_bright, background_color};
+	};
+
+	EXPECT_EQ(FindClosestCgaPalette(to_cga_colors({Blue, Cyan, Magenta, LightGrey}),
+	                                CgaColors),
+	          palette(CgaColorSet::CyanMagentaWhite, false, Blue));
+
+	EXPECT_EQ(FindClosestCgaPalette(to_cga_colors({Blue, Green, Red, Brown}),
+	                                CgaColors),
+	          palette(CgaColorSet::GreenRedYellow, false, Blue));
+
+	EXPECT_EQ(FindClosestCgaPalette(to_cga_colors({Black, LightGreen, LightRed, Yellow}),
+	                                CgaColors),
+	          palette(CgaColorSet::GreenRedYellow, true, Black));
+
+	EXPECT_EQ(FindClosestCgaPalette(to_cga_colors({Black, Cyan, Red, LightGrey}),
+	                                CgaColors),
+	          palette(CgaColorSet::CyanRedWhite, false, Black));
+
+	EXPECT_EQ(FindClosestCgaPalette(to_cga_colors({White, LightCyan, LightRed, White}),
+	                                CgaColors),
+	          palette(CgaColorSet::CyanRedWhite, true, White));
+}
+
+TEST(ShowpicTest, FindClosestCgaPalette_ClosestColors)
+{
+	// Dark blue, dull green, dull red, dark orange
+	const std::vector<Rgb666> image_colors = {
+	        {0x00, 0x00, 0x20},
+	        {0x05, 0x25, 0x05},
+	        {0x25, 0x05, 0x05},
+	        {0x30, 0x18, 0x00}
+        };
+
+	EXPECT_EQ(FindClosestCgaPalette(image_colors, CgaColors),
+	          (CgaPalette{CgaColorSet::GreenRedYellow, false, Blue}));
+}
+
+TEST(ShowpicTest, FindClosestCgaPalette_OnlyFirstFourColorsCount)
+{
+	const auto image_colors = to_cga_colors(
+	        {Black, Cyan, Magenta, LightGrey, Green, Red, Brown, Yellow});
+
+	EXPECT_EQ(FindClosestCgaPalette(image_colors, CgaColors),
+	          (CgaPalette{CgaColorSet::CyanMagentaWhite, false, Black}));
+}
+
+TEST(ShowpicTest, FindClosestCgaPalette_FewerThanFourColors)
+{
+	EXPECT_EQ(FindClosestCgaPalette(to_cga_colors({Blue, LightGreen}), CgaColors),
+	          (CgaPalette{CgaColorSet::GreenRedYellow, true, Blue}));
+
+	// Any colour set matches, so the BIOS default wins
+	EXPECT_EQ(FindClosestCgaPalette(to_cga_colors({Red}), CgaColors),
+	          (CgaPalette{CgaColorSet::CyanMagentaWhite, true, Red}));
+
+	EXPECT_EQ(FindClosestCgaPalette({}, CgaColors), CgaPalette{});
+}

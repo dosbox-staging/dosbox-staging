@@ -24,6 +24,33 @@ std::optional<VideoModeBlock> FindClosestVideoMode(std::span<const VideoModeBloc
 // first wins.
 int FindClosestColor(std::span<const Rgb666> colors, const Rgb666 color);
 
+// The fixed sets of colours 1 to 3 in the 320x200 4-colour CGA mode. In
+// normal intensity, white is light grey and yellow is brown.
+enum class CgaColorSet {
+	CyanMagentaWhite,
+	GreenRedYellow,
+
+	// Only available in mode 05h
+	CyanRedWhite
+};
+
+// Defaults to the palette the BIOS sets up for mode 04h
+struct CgaPalette {
+	CgaColorSet color_set = CgaColorSet::CyanMagentaWhite;
+
+	bool is_bright = true;
+
+	// Index of one of the 16 CGA colours
+	int background_color = 0;
+
+	bool operator==(const CgaPalette&) const = default;
+};
+
+// Returns the CGA palette closest to the first 4 image colours. `cga_colors`
+// are the 16 colours of the CGA.
+CgaPalette FindClosestCgaPalette(std::span<const Rgb666> image_colors,
+                                 std::span<const Rgb666> cga_colors);
+
 } // namespace Showpic
 
 class SHOWPIC final : public Program {

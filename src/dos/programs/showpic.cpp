@@ -4,6 +4,7 @@
 #include "showpic.h"
 
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <iterator>
 #include <optional>
@@ -27,6 +28,9 @@
 #include <SDL3_image/SDL_image.h>
 
 CHECK_NARROWING();
+
+using Showpic::CgaColorSet;
+using Showpic::CgaPalette;
 
 // SDL3 provides palette values as 24-bit RGB, but the VGA DAC and the emulated
 // EGA & CGA colours are 18-bit (6-bit per channel)
@@ -95,6 +99,112 @@ static void set_ega_palette(const SDL_Palette& image_palette,
 		INT10_SetSinglePaletteRegister(check_cast<uint8_t>(i),
 		                               check_cast<uint8_t>(ega_color));
 	}
+}
+
+CgaPalette Showpic::FindClosestCgaPalette(std::span<const Rgb666> image_colors,
+                                          std::span<const Rgb666> cga_colors)
+{
+	assert(cga_colors.size() == NumCgaColors);
+
+	struct ColorSet {
+		CgaColorSet color_set = {};
+
+		// Indices of the normal intensity CGA colours; the bright
+		// colours come 8 indices later
+		std::array<size_t, 3> color_indices = {};
+	};
+
+	// The BIOS default comes first so it wins ties
+	constexpr std::array ColorSets = {
+	        ColorSet{CgaColorSet::CyanMagentaWhite, {3, 5, 7}},
+	        ColorSet{  CgaColorSet::GreenRedYellow, {2, 4, 6}},
+	        ColorSet{    CgaColorSet::CyanRedWhite, {3, 4, 7}},
+	};
+
+	constexpr size_t NumColors   = 4;
+	constexpr size_t BrightShift = 8;
+
+	const auto colors = image_colors.first(
+	        std::min(image_colors.size(), NumColors));
+
+	CgaPalette best_palette = {};
+	if (colors.empty()) {
+		return best_palette;
+	}
+
+	// The background can be any of the 16 colours
+	best_palette.background_color = FindClosestColor(cga_colors, colors[0]);
+
+	const auto foreground_colors = colors.subspan(1);
+
+	const auto get_distance = [&](const ColorSet& color_set,
+	                              const bool is_bright) {
+		auto distance = 0;
+
+		for (size_t i = 0; i < foreground_colors.size(); ++i) {
+			const auto index = color_set.color_indices[i] +
+			                   (is_bright ? BrightShift : 0);
+
+			distance += get_color_distance(foreground_colors[i],
+			                               cga_colors[index]);
+		}
+		return distance;
+	};
+
+	auto best_distance = INT_MAX;
+
+	for (const auto& color_set : ColorSets) {
+		for (const auto is_bright : {true, false}) {
+			const auto distance = get_distance(color_set, is_bright);
+
+			if (distance < best_distance) {
+				best_palette.color_set = color_set.color_set;
+				best_palette.is_bright = is_bright;
+				best_distance          = distance;
+			}
+		}
+	}
+
+	return best_palette;
+}
+
+static std::vector<Rgb666> get_image_colors(const SDL_Palette& image_palette)
+{
+	std::vector<Rgb666> colors = {};
+
+	for (auto i = 0; i < image_palette.ncolors; ++i) {
+		colors.emplace_back(to_rgb666(image_palette.colors[i]));
+	}
+	return colors;
+}
+
+static CgaPalette find_closest_cga_palette(const SDL_Palette& image_palette)
+{
+	return Showpic::FindClosestCgaPalette(get_image_colors(image_palette),
+	                                      palette.cga16);
+}
+
+static uint16_t get_cga_bios_mode(const CgaColorSet color_set)
+{
+	return (color_set == CgaColorSet::CyanRedWhite) ? 0x05 : 0x04;
+}
+
+// Selects the colour set in mode 04h; it has no effect in mode 05h
+static uint8_t get_cga_palette_id(const CgaColorSet color_set)
+{
+	return (color_set == CgaColorSet::GreenRedYellow) ? 0 : 1;
+}
+
+static void set_cga_palette(const CgaPalette& cga_palette)
+{
+	// Bit 4 of the background colour selects the bright colour set
+	constexpr auto BrightBit = 0x10;
+
+	const auto background = cga_palette.background_color |
+	                        (cga_palette.is_bright ? BrightBit : 0);
+
+	INT10_SetBackgroundBorder(check_cast<uint8_t>(background));
+	INT10_SetColorSelect(get_cga_palette_id(cga_palette.color_set));
 }
 
 static bool is_monochrome_mode(const VideoModeBlock& mode)
@@ -260,11 +370,15 @@ static void set_video_mode(const VideoModeBlock& video_mode, const SDL_Palette& 
 	// by writing into the video memory before the mode change is completed.
 	switch (machine) {
 	case MachineType::CgaMono:
-	case MachineType::CgaColor:
-		// Use the default palette
-		INT10_SetVideoMode(video_mode.mode);
+	case MachineType::CgaColor: {
+		// The palette determines whether we need mode 04h or 05h; both
+		// are 320x200 4-colour modes
+		const auto cga_palette = find_closest_cga_palette(palette);
+
+		INT10_SetVideoMode(get_cga_bios_mode(cga_palette.color_set));
 		wait_for_ticks(10);
-		break;
+		set_cga_palette(cga_palette);
+	} break;
 
 	case MachineType::Ega:
 		INT10_SetVideoMode(video_mode.mode);
