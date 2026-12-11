@@ -50,7 +50,7 @@ The key features for developers are summarised [here](https://github.com/dosbox-
 ## Non-goals
 
 - **Support old, end-of-life operating systems** (e.g., Windows 7 or older, OS/2,
-  Mac OS X 10.5 or older) and limited CPU/memory hardware, which are
+  macOS 11 or older) and limited CPU/memory hardware, which are
   constraints the original [DOSBox](https://www.dosbox.com/) continues to
   support.
 
