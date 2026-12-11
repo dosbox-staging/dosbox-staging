@@ -244,6 +244,7 @@ extern std::vector<VideoModeBlock> ModeList_VGA;
 extern std::vector<VideoModeBlock> ModeList_VGA_Paradise;
 extern std::vector<VideoModeBlock> ModeList_VGA_Tseng;
 extern std::vector<VideoModeBlock> ModeList_EGA;
+extern std::vector<VideoModeBlock> ModeList_OTHER;
 
 using video_mode_block_iterator_t = std::vector<VideoModeBlock>::const_iterator;
 

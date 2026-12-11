@@ -130,6 +130,8 @@ static std::vector<VideoModeBlock> filter_video_modes(
 static bool is_supported_adapter()
 {
 	switch (machine) {
+	case MachineType::CgaMono:
+	case MachineType::CgaColor:
 	case MachineType::Ega: return true;
 	case MachineType::Vga: return svga_type == SvgaType::S3;
 	default: return false;
@@ -139,6 +141,15 @@ static bool is_supported_adapter()
 static std::vector<VideoModeBlock> get_candidate_video_modes(const int num_colors)
 {
 	switch (machine) {
+	case MachineType::CgaMono:
+	case MachineType::CgaColor:
+		// Use the 320x200 4-colour mode only; the 640x200 mode is
+		// monochrome, and the list also contains Tandy and PCjr modes
+		return filter_video_modes(ModeList_OTHER,
+		                          [](const VideoModeBlock& mode) {
+			                          return mode.mode == 0x04;
+		                          });
+
 	case MachineType::Ega:
 		// Only the 16-colour modes are used, regardless of the number
 		// of colours in the image
@@ -248,6 +259,13 @@ static void set_video_mode(const VideoModeBlock& video_mode, const SDL_Palette& 
 	// We wait 10 ms after the mode changes to avoid screen flicker caused
 	// by writing into the video memory before the mode change is completed.
 	switch (machine) {
+	case MachineType::CgaMono:
+	case MachineType::CgaColor:
+		// Use the default palette
+		INT10_SetVideoMode(video_mode.mode);
+		wait_for_ticks(10);
+		break;
+
 	case MachineType::Ega:
 		INT10_SetVideoMode(video_mode.mode);
 		wait_for_ticks(10);
@@ -368,7 +386,7 @@ void SHOWPIC::AddMessages()
 	        "  [color=light-green]showpic[reset] [color=light-cyan]d:\\pics\\gods.iff[reset]\n");
 
 	MSG_Add("PROGRAM_SHOWPIC_UNSUPPORTED_ADAPTER",
-	        "This program requires an EGA or S3 SVGA adapter.\n");
+	        "This program requires a CGA, EGA, or S3 SVGA adapter.\n");
 
 	MSG_Add("PROGRAM_SHOWPIC_LOAD_ERROR", "Error loading image '%s'\n");
 
