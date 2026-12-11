@@ -4,8 +4,22 @@
 #ifndef DOSBOX_PROGRAM_SHOWPIC_H
 #define DOSBOX_PROGRAM_SHOWPIC_H
 
+#include <optional>
+#include <span>
+
 #include "dos/programs.h"
+#include "ints/int10.h"
 #include "misc/help_util.h"
+
+namespace Showpic {
+
+// Returns the video mode closest in size that can fit an image of the given
+// dimensions. On ties, the mode that comes first wins.
+std::optional<VideoModeBlock> FindClosestVideoMode(std::span<const VideoModeBlock> modes,
+                                                   const int width,
+                                                   const int height);
+
+} // namespace Showpic
 
 class SHOWPIC final : public Program {
 public:

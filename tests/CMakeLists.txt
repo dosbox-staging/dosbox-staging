@@ -33,6 +33,7 @@ add_executable(dosbox_tests
     shader_pragma_parser_tests.cpp
     shell_cmds_tests.cpp
     shell_redirection_tests.cpp
+    showpic_tests.cpp
     string_utils_tests.cpp
     # stubs.cpp
     support_tests.cpp

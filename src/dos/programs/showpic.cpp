@@ -4,7 +4,10 @@
 #include "showpic.h"
 
 #include <algorithm>
+#include <climits>
+#include <iterator>
 #include <optional>
+#include <vector>
 
 #include "cpu/callback.h"
 #include "dos/dos.h"
@@ -47,50 +50,56 @@ static void set_vga_palette(const SDL_Palette& palette)
 	}
 }
 
-static std::optional<VideoModeBlock> get_closest_video_mode(const int width,
-                                                            const int height,
-                                                            const int num_colors)
+static bool is_monochrome_mode(const VideoModeBlock& mode)
+{
+	constexpr auto Monochrome_640x200 = 0x06;
+	constexpr auto Monochrome_640x350 = 0x0f;
+	constexpr auto Monochrome_640x480 = 0x11;
+
+	return mode.mode == Monochrome_640x200 ||
+	       mode.mode == Monochrome_640x350 || mode.mode == Monochrome_640x480;
+}
+
+static bool has_enough_colors(const VGAModes mode_type, const int num_colors)
+{
+	switch (mode_type) {
+	case M_CGA4: return num_colors <= 4;
+	case M_EGA:
+	case M_LIN4: return num_colors <= 16;
+	case M_VGA:
+	case M_LIN8: return true;
+	default: return false;
+	}
+}
+
+static std::vector<VideoModeBlock> filter_video_modes(
+        const std::vector<VideoModeBlock>& modes, const auto& predicate)
+{
+	std::vector<VideoModeBlock> filtered_modes = {};
+	std::ranges::copy_if(modes, std::back_inserter(filtered_modes), predicate);
+	return filtered_modes;
+}
+
+static std::vector<VideoModeBlock> get_candidate_video_modes(const int num_colors)
+{
+	// Modes with fewer colours have lower mode numbers, so we'll pick the
+	// mode that has just enough colours to display the picture (e.g., a
+	// CGA mode if the image has only up to 4 colours).
+	//
+	return filter_video_modes(ModeList_VGA, [&](const VideoModeBlock& mode) {
+		return !is_monochrome_mode(mode) &&
+		       has_enough_colors(mode.type, num_colors);
+	});
+}
+
+std::optional<VideoModeBlock> Showpic::FindClosestVideoMode(
+        std::span<const VideoModeBlock> modes, const int width, const int height)
 {
 	std::optional<VideoModeBlock> best_mode = {};
 
 	int best_distance = INT_MAX;
 
-	for (auto& mode : ModeList_VGA) {
-		// Disallow 2-color monochrome modes
-		constexpr auto Monochrome_640x200 = 0x06;
-		constexpr auto Monochrome_640x350 = 0x0f;
-		constexpr auto Monochrome_640x480 = 0x11;
-
-		if (mode.mode == Monochrome_640x200 ||
-		    mode.mode == Monochrome_640x350 ||
-		    mode.mode == Monochrome_640x480) {
-			continue;
-		}
-
-		if (num_colors <= 4) {
-			// Allow 4, 16 and 256-color modes
-			if (!(mode.type == M_CGA4 || mode.type == M_EGA ||
-			      mode.type == M_VGA || mode.type == M_LIN4 ||
-			      mode.type == M_LIN8)) {
-				continue;
-			}
-		} else if (num_colors <= 16) {
-			// Allow 16 and 256-color modes
-			if (!(mode.type == M_EGA || mode.type == M_VGA ||
-			      mode.type == M_LIN4 || mode.type == M_LIN8)) {
-				continue;
-			}
-		} else {
-			// Only allow 256-color modes
-			if (!(mode.type == M_VGA || mode.type == M_LIN8)) {
-				continue;
-			}
-		}
-
-		// Modes with fewer colors have lower mode numbers, so we'll pick
-		// the mode that has just enough colours to display the picture
-		// (e.g., a CGA mode if the image has only up to 4 colours).
-
+	for (const auto& mode : modes) {
 		if (mode.swidth == width && mode.sheight == height) {
 			// Perfect match; no need to look further
 			return mode;
@@ -226,9 +235,8 @@ void SHOWPIC::Run(void)
 
 	const auto last_video_mode = VGA_GetCurrentVideoMode().bios_mode_number;
 
-	const auto maybe_video_mode = get_closest_video_mode(surface->w,
-	                                                     surface->h,
-	                                                     palette->ncolors);
+	const auto maybe_video_mode = Showpic::FindClosestVideoMode(
+	        get_candidate_video_modes(palette->ncolors), surface->w, surface->h);
 	if (!maybe_video_mode) {
 		WriteOut(MSG_Get("PROGRAM_SHOWPIC_IMAGE_TOO_LARGE"));
 		SDL_DestroySurface(surface);
