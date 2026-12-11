@@ -921,10 +921,10 @@ again:
 #endif
 
 	safe_strcat(ovname, prel);
-	bool statok = ( stat(ovname,&stat_block)==0);
+	const char* backing_path = ovname;
 
 	if (logoverlay) LOG_MSG("listing %s",dir_entcopy);
-	if (statok) {
+	if (stat(backing_path, &stat_block) == 0) {
 		if (logoverlay) LOG_MSG("using overlay data for %s : %s",full_name, ovname);
 	} else {
 		char preldos[CROSS_LEN];
@@ -934,22 +934,19 @@ again:
 			if (logoverlay) LOG_MSG("skipping deleted file %s %s %s",preldos,full_name,ovname);
 			goto again;
 		}
-		if (stat(dirCache.GetExpandNameAndNormaliseCase(full_name),
-		         &stat_block) != 0) {
+		backing_path = dirCache.GetExpandNameAndNormaliseCase(full_name);
+		if (stat(backing_path, &stat_block) != 0) {
 			if (logoverlay) {
 				LOG_MSG("stat failed for %s . This should not happen.",
-				        dirCache.GetExpandNameAndNormaliseCase(
-				                full_name));
+					        backing_path);
 			}
 			goto again; // No symlinks and such
 		}
 	}
 
 	FatAttributeFlags find_attr = {};
-	if (stat_block.st_mode & S_IFDIR) {
-		find_attr.directory = true;
-	} else {
-		find_attr.archive = true;
+	if (local_drive_get_attributes(backing_path, find_attr) != DOSERR_NONE) {
+		goto again;
 	}
 
 	if ((find_attr.directory && !search_attr.directory) ||
