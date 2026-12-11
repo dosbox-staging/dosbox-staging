@@ -10,6 +10,7 @@
 #include "dos/programs.h"
 #include "ints/int10.h"
 #include "misc/help_util.h"
+#include "utils/rgb666.h"
 
 namespace Showpic {
 
@@ -18,6 +19,10 @@ namespace Showpic {
 std::optional<VideoModeBlock> FindClosestVideoMode(std::span<const VideoModeBlock> modes,
                                                    const int width,
                                                    const int height);
+
+// Returns the index of the closest colour. On ties, the colour that comes
+// first wins.
+int FindClosestColor(std::span<const Rgb666> colors, const Rgb666 color);
 
 } // namespace Showpic
 

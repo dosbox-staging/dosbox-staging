@@ -28,6 +28,13 @@
 
 CHECK_NARROWING();
 
+// SDL3 provides palette values as 24-bit RGB, but the VGA DAC and the emulated
+// EGA & CGA colours are 18-bit (6-bit per channel)
+static Rgb666 to_rgb666(const SDL_Color color)
+{
+	return Rgb666::FromRgb888({color.r, color.g, color.b});
+}
+
 static void set_vga_palette(const SDL_Palette& palette)
 {
 	// Ensure the 4 CGA colours are mapped to the first 4 VGA palette
@@ -37,16 +44,56 @@ static void set_vga_palette(const SDL_Palette& palette)
 	}
 
 	for (auto i = 0; i < palette.ncolors; ++i) {
-		const auto c = palette.colors[i];
-
-		// SDL3 provides palette values as 24-bit RGB, but
-		// standard VGA modes use 18-bit colours (6-bit per channel)
-		const auto rgb666 = Rgb666::FromRgb888({c.r, c.g, c.b});
+		const auto rgb666 = to_rgb666(palette.colors[i]);
 
 		INT10_SetSingleDACRegister(check_cast<uint8_t>(i),
 		                           rgb666.red,
 		                           rgb666.green,
 		                           rgb666.blue);
+	}
+}
+
+static int get_color_distance(const Rgb666 a, const Rgb666 b)
+{
+	const auto red_diff   = a.red - b.red;
+	const auto green_diff = a.green - b.green;
+	const auto blue_diff  = a.blue - b.blue;
+
+	return red_diff * red_diff + green_diff * green_diff + blue_diff * blue_diff;
+}
+
+int Showpic::FindClosestColor(std::span<const Rgb666> colors, const Rgb666 color)
+{
+	assert(!colors.empty());
+
+	const auto closest = std::ranges::min_element(colors, {}, [&](const Rgb666 c) {
+		return get_color_distance(c, color);
+	});
+	return check_cast<int>(std::distance(colors.begin(), closest));
+}
+
+// The colours the EGA palette register values select. The 200-line modes drive
+// the monitor in CGA-compatible mode where only 16 of the 64 colours are
+// distinct.
+static const std::vector<Rgb666>& get_ega_colors(const VideoModeBlock& video_mode)
+{
+	return (video_mode.sheight == 200) ? palette.cga64 : palette.ega;
+}
+
+// Sets the palette registers to the colours closest to the first 16 colours
+// of the image
+static void set_ega_palette(const SDL_Palette& image_palette,
+                            const VideoModeBlock& video_mode)
+{
+	const auto& ega_colors = get_ega_colors(video_mode);
+	const auto num_colors  = std::min(image_palette.ncolors, NumCgaColors);
+
+	for (auto i = 0; i < num_colors; ++i) {
+		const auto color = to_rgb666(image_palette.colors[i]);
+		const auto ega_color = Showpic::FindClosestColor(ega_colors, color);
+
+		INT10_SetSinglePaletteRegister(check_cast<uint8_t>(i),
+		                               check_cast<uint8_t>(ega_color));
 	}
 }
 
@@ -202,9 +249,9 @@ static void set_video_mode(const VideoModeBlock& video_mode, const SDL_Palette& 
 	// by writing into the video memory before the mode change is completed.
 	switch (machine) {
 	case MachineType::Ega:
-		// Use the default palette
 		INT10_SetVideoMode(video_mode.mode);
 		wait_for_ticks(10);
+		set_ega_palette(palette, video_mode);
 		break;
 
 	case MachineType::Vga:

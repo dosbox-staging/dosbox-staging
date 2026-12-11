@@ -75,3 +75,38 @@ TEST(ShowpicTest, FindClosestVideoMode_NoModes)
 {
 	EXPECT_FALSE(FindClosestVideoMode({}, 320, 200));
 }
+
+static const std::vector<Rgb666> Colors = {
+        {0x00, 0x00, 0x00},
+        {0x00, 0x00, 0x2a},
+        {0x2a, 0x2a, 0x2a},
+        {0x3f, 0x3f, 0x3f}
+};
+
+TEST(ShowpicTest, FindClosestColor_ExactMatch)
+{
+	EXPECT_EQ(FindClosestColor(Colors, {0x00, 0x00, 0x2a}), 1);
+	EXPECT_EQ(FindClosestColor(Colors, {0x3f, 0x3f, 0x3f}), 3);
+}
+
+TEST(ShowpicTest, FindClosestColor_ClosestMatch)
+{
+	EXPECT_EQ(FindClosestColor(Colors, {0x01, 0x02, 0x03}), 0);
+	EXPECT_EQ(FindClosestColor(Colors, {0x05, 0x00, 0x25}), 1);
+	EXPECT_EQ(FindClosestColor(Colors, {0x30, 0x30, 0x30}), 2);
+}
+
+TEST(ShowpicTest, FindClosestColor_FirstColorWinsOnTies)
+{
+	const std::vector<Rgb666> colors = {
+	        {0x10, 0x00, 0x00},
+                {0x00, 0x10, 0x00},
+                {0x00, 0x10, 0x00}
+        };
+
+	// Equally far from all three colours
+	EXPECT_EQ(FindClosestColor(colors, {0x00, 0x00, 0x00}), 0);
+
+	// Equally far from the last two colours
+	EXPECT_EQ(FindClosestColor(colors, {0x00, 0x20, 0x00}), 1);
+}
