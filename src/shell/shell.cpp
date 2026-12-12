@@ -1064,6 +1064,8 @@ void SHELL_InitAndRun()
 	        "           using one or more wildcards, which are the asterisk (*) representing\n"
 	        "           any sequence of one or more characters, and the question mark (?)\n"
 	        "           representing any single character, such as [color=light-cyan]*.bat[reset] and [color=light-cyan]c?.txt[reset].\n"
+	        "           A directory name without wildcards deletes all files inside the\n"
+	        "           directory, but leaves the directory and subdirectories in place.\n"
 	        "\n"
 	        "Warning:\n"
 	        "  Be careful when using a pattern with wildcards, especially [color=light-cyan]*.*[reset], as all files\n"
