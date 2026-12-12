@@ -16,6 +16,7 @@
 #include <regex>
 #include <stack>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "config/config.h"
@@ -336,6 +337,45 @@ void DosShell::CMD_CLS(char* args)
 	CALLBACK_RunRealInt(0x10);
 }
 
+static bool is_parent_dir_ref(const std::string_view args)
+{
+	const auto prev_non_space = [&args](size_t pos) {
+		while (pos > 0 && args[pos - 1] == ' ') {
+			--pos;
+		}
+		return pos;
+	};
+	auto pos = prev_non_space(args.size());
+	if (pos < 1 || args[pos - 1] != '.') {
+		return false;
+	}
+	pos = prev_non_space(pos - 1);
+	if (pos < 1 || args[pos - 1] != '.') {
+		return false;
+	}
+	pos = prev_non_space(pos - 1);
+	return pos == 0 || args[pos - 1] == '\\' || args[pos - 1] == ':';
+}
+
+static std::string join_entry_path(const std::string& dir_path,
+                                   const std::string& entry_name)
+{
+	std::string entry_path = dir_path;
+	if (!entry_path.empty() && entry_path.back() != '\\') {
+		entry_path += '\\';
+	}
+	entry_path += entry_name;
+	return entry_path;
+}
+
+static size_t dos_relative_len(const std::string& path)
+{
+	if (path.size() >= 2 && path[1] == ':') {
+		return path.size() - 2;
+	}
+	return path.size();
+}
+
 void DosShell::CMD_DELETE(char* args)
 {
 	HELP("DELETE");
@@ -376,21 +416,78 @@ void DosShell::CMD_DELETE(char* args)
 
 	DOS_DTA dta(dos.dta());
 
+	const bool has_wildcard = strchr(args, '*') != nullptr ||
+	                          strchr(args, '?') != nullptr;
+
+	const bool is_parent_ref = is_parent_dir_ref(args);
+
+	const auto delete_file = [this](const std::string& file_path,
+	                                const bool is_read_only) {
+		if (is_read_only) {
+			WriteOut(MSG_Get("SHELL_ACCESS_DENIED"),
+			                 file_path.c_str());
+		} else if (!DOS_UnlinkFile(file_path.c_str())) {
+			WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"),
+			                 file_path.c_str());
+		}
+	};
+
+	const auto delete_files_in_dir = [&](const std::string& dir_path) {
+		const std::string pattern = join_entry_path(dir_path, "*.*");
+		if (dos_relative_len(pattern) >= DOS_PATHLENGTH) {
+			WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"),
+			         dir_path.c_str());
+			return;
+		}
+
+		bool found = DOS_FindFirst(pattern.c_str(),
+		                           FatAttributeFlags::NotVolume);
+		if (!found) {
+			return;
+		}
+
+		DOS_DTA::Result inner_result = {};
+		DOS_DTA inner_dta(dos.dta());
+
+		while (found) {
+			inner_result = {};
+			inner_dta.GetResult(inner_result);
+			const auto entry_path =
+			        join_entry_path(dir_path, inner_result.name);
+			if (dos_relative_len(entry_path) >= DOS_PATHLENGTH) {
+				WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"),
+				         entry_path.c_str());
+			} else if (!inner_result.IsDirectory() ||
+			           inner_result.IsReadOnly()) {
+				delete_file(entry_path,
+				            inner_result.IsReadOnly());
+			}
+			found = DOS_FindNext();
+		}
+	};
+
+	std::vector<std::string> dirs_to_empty;
+
 	while (res) {
 		search_result = {};
 		dta.GetResult(search_result);
 		strcpy(end, search_result.name.c_str());
 
-		if (search_result.IsReadOnly()) {
-			WriteOut(MSG_Get("SHELL_ACCESS_DENIED"), full);
-
-		} else if (!search_result.IsDirectory()) {
-			if (!DOS_UnlinkFile(full)) {
-				WriteOut(MSG_Get("SHELL_CMD_DEL_ERROR"), full);
+		if (search_result.IsDirectory() &&
+		    !search_result.IsReadOnly()) {
+			if (!has_wildcard && !is_parent_ref) {
+				dirs_to_empty.emplace_back(full);
 			}
+		} else {
+			delete_file(full, search_result.IsReadOnly());
 		}
 		res = DOS_FindNext();
 	}
+
+	for (const auto& dir : dirs_to_empty) {
+		delete_files_in_dir(dir);
+	}
+
 	dos.dta(save_dta);
 }
 
