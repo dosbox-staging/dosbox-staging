@@ -170,4 +170,77 @@ TEST_F(ConfigParsing, RejectsLinesWithoutAnAssignment)
 	EXPECT_EQ(section->GetString("text"), "default");
 }
 
+TEST_F(ConfigParsing, RecordsStartupOrderOfCommandsAndConfigs)
+{
+	const char* const argv[] = {"dosbox",
+	                            "-c",
+	                            "echo c1",
+	                            "--conf",
+	                            "a.conf",
+	                            "-c",
+	                            "echo c2",
+	                            "--conf",
+	                            "b.conf",
+	                            "-c",
+	                            "echo c3"};
+	CommandLine cli(11, argv);
+	Config config(&cli);
+
+	const auto& startup_order = config.arguments.startup_order;
+	ASSERT_EQ(startup_order.size(), 5u);
+
+	EXPECT_FALSE(startup_order[0].is_config_file);
+	EXPECT_EQ(startup_order[0].value, "echo c1");
+
+	EXPECT_TRUE(startup_order[1].is_config_file);
+	EXPECT_EQ(startup_order[1].value, "a.conf");
+
+	EXPECT_FALSE(startup_order[2].is_config_file);
+	EXPECT_EQ(startup_order[2].value, "echo c2");
+
+	EXPECT_TRUE(startup_order[3].is_config_file);
+	EXPECT_EQ(startup_order[3].value, "b.conf");
+
+	EXPECT_FALSE(startup_order[4].is_config_file);
+	EXPECT_EQ(startup_order[4].value, "echo c3");
+}
+
+TEST_F(ConfigParsing, RecordsStartupOrderIgnoresValuelessOptions)
+{
+	const char* const argv[] = {"dosbox",
+	                            "-conf",
+	                            "a.conf",
+	                            "--conf",
+	                            "-c",
+	                            "echo hi",
+	                            "-c"};
+	CommandLine cli(7, argv);
+	Config config(&cli);
+
+	const auto& startup_order = config.arguments.startup_order;
+	ASSERT_EQ(startup_order.size(), 2u);
+
+	EXPECT_TRUE(startup_order[0].is_config_file);
+	EXPECT_EQ(startup_order[0].value, "a.conf");
+
+	EXPECT_FALSE(startup_order[1].is_config_file);
+	EXPECT_EQ(startup_order[1].value, "echo hi");
+}
+
+TEST_F(ConfigParsing, RecordsConfFileWhenDashCValueIsConfFlag)
+{
+	const char* const argv[] = {"dosbox",
+	                            "-c",
+	                            "-conf",
+	                            "x.conf"};
+	CommandLine cli(4, argv);
+	Config config(&cli);
+
+	const auto& startup_order = config.arguments.startup_order;
+	ASSERT_EQ(startup_order.size(), 1u);
+
+	EXPECT_TRUE(startup_order[0].is_config_file);
+	EXPECT_EQ(startup_order[0].value, "x.conf");
+}
+
 } // namespace

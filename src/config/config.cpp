@@ -14,6 +14,7 @@
 #include <sstream>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 #include "config/config.h"
 #include "misc/ansi_code_markup.h"
@@ -144,6 +145,8 @@ Config& Config::operator=(Config&& source) noexcept
 
 	loaded_config_paths_canonical = std::move(source.loaded_config_paths_canonical);
 
+	parsed_autoexec_sections = std::move(source.parsed_autoexec_sections);
+
 	overwritten_autoexec_section = std::move(source.overwritten_autoexec_section);
 	overwritten_autoexec_conf = std::move(source.overwritten_autoexec_conf);
 
@@ -155,6 +158,7 @@ Config& Config::operator=(Config&& source) noexcept
 	source.startup_params                = {};
 	source.config_files                  = {};
 	source.loaded_config_paths_canonical = {};
+	source.parsed_autoexec_sections      = {};
 
 	return *this;
 }
@@ -237,6 +241,8 @@ bool Config::ParseConfigFile(const std::string& type,
 
 	config_files.push_back(config_file_name);
 	loaded_config_paths_canonical.push_back(canonical_path);
+	parsed_autoexec_sections.push_back(
+	        ParsedAutoexecSection{type, config_file_name, canonical_path});
 
 	// Get directory from config_file_name, used with relative paths.
 	current_config_dir = canonical_path.parent_path();
@@ -278,6 +284,7 @@ bool Config::ParseConfigFile(const std::string& type,
 		if (!is_comment(line)) {
 			current_section->HandleInputLine(line);
 			OverwriteAutoexec(config_file_name, line);
+			parsed_autoexec_sections.back().AppendLine(line);
 		}
 	};
 
@@ -565,8 +572,83 @@ std::string Config::SetPropertyFromCli(std::vector<std::string>& parameters)
 	return "";
 }
 
+static std::vector<StartupArgument> parse_startup_order(
+        const std::vector<std::string>& args)
+{
+	using IndexedArg = std::pair<size_t, std::string>;
+
+	std::vector<IndexedArg> remaining = {};
+	for (size_t i = 0; i < args.size(); ++i) {
+		remaining.emplace_back(i, args[i]);
+	}
+
+	auto take_flag_value = [&](const std::string& name,
+	                           const bool value_must_not_start_with_dash)
+	        -> std::optional<IndexedArg> {
+		auto it = remaining.begin();
+		while (it != remaining.end()) {
+			if (!iequals(it->second, name)) {
+				++it;
+				continue;
+			}
+			const auto next = std::next(it);
+			if (next == remaining.end()) {
+				return {};
+			}
+			const auto value = next->second;
+			if (value_must_not_start_with_dash &&
+			    (value.empty() || value[0] == '-')) {
+				it = remaining.erase(it);
+				continue;
+			}
+			const auto position = it->first;
+			remaining.erase(it, std::next(next));
+			return IndexedArg{position, value};
+		}
+		return {};
+	};
+
+	std::vector<std::pair<size_t, StartupArgument>> found = {};
+
+	for (;;) {
+		if (const auto conf = take_flag_value("--conf", true)) {
+			found.emplace_back(conf->first,
+			                   StartupArgument{true, conf->second});
+			continue;
+		}
+		if (const auto conf = take_flag_value("-conf", true)) {
+			found.emplace_back(conf->first,
+			                   StartupArgument{true, conf->second});
+			continue;
+		}
+		break;
+	}
+
+	for (;;) {
+		const auto command = take_flag_value("-c", false);
+		if (!command) {
+			break;
+		}
+		found.emplace_back(command->first,
+		                   StartupArgument{false, command->second});
+	}
+
+	std::ranges::sort(found, [](const auto& a, const auto& b) {
+		return a.first < b.first;
+	});
+
+	std::vector<StartupArgument> startup_order = {};
+	for (const auto& entry : found) {
+		startup_order.push_back(entry.second);
+	}
+	return startup_order;
+}
+
 void Config::ParseArguments()
 {
+	arguments.startup_order =
+	        parse_startup_order(cmdline->GetRawArguments());
+
 	arguments.printconf = cmdline->FindRemoveBoolArgument("printconf");
 	arguments.noprimaryconf = cmdline->FindRemoveBoolArgument("noprimaryconf");
 	arguments.nolocalconf = cmdline->FindRemoveBoolArgument("nolocalconf");
