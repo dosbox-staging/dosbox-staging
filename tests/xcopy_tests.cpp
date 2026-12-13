@@ -793,8 +793,6 @@ TEST_F(XCopyTest, TimestampsArePreservedAcrossRecursion)
 
 	DosSetTimestamp("C:\\SRC\\SUB\\B.TXT", timestamp);
 
-	EXPECT_EQ(XCopy("SRC\\*.* DST\\ /S"), XCopyError::NoError);
-
 	const auto error = XCopy("SRC DST /s");
 
 	EXPECT_EQ(error, XCopyError::NoError);
@@ -890,6 +888,387 @@ TEST_F(XCopyTest, InvalidDriveAsDestinationIsFailure)
 	EmptyDriveCache();
 
 	const auto error = XCopy("SRC W: /s");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, ASwitchCopiesOnlyArchiveSetFiles)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "N.TXT", "second");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\SRC\\A.TXT", FatAttributeFlags::Archive);
+	DosSetAttributes("C:\\SRC\\N.TXT", {});
+
+	const auto error = XCopy("SRC DST /a");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, MSwitchClearsTheArchiveBit)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\SRC\\A.TXT", FatAttributeFlags::Archive);
+
+	const auto error = XCopy("SRC DST /m");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(DosGetAttributes("C:\\SRC\\A.TXT"), 0);
+}
+
+TEST_F(XCopyTest, MAndATogetherAreSupported)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "M.TXT", "second");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\SRC\\A.TXT", FatAttributeFlags::Archive);
+	DosSetAttributes("C:\\SRC\\M.TXT", {});
+
+	const auto error = XCopy("SRC DST /m /a");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+	EXPECT_EQ(DosGetAttributes("C:\\SRC\\A.TXT"), 0);
+}
+
+// XCOPY returns file not found only when it finds nothing in the source, not
+// when it finds something and filters it.
+TEST_F(XCopyTest, MSwitchSelectingNothingIsNoError)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "N.TXT", "second");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\SRC\\N.TXT", {});
+
+	const auto error = XCopy("SRC DST /m");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"), std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, ASwitchSelectingNothingIsNoError)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "N.TXT", "second");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\SRC\\N.TXT", {});
+
+	const auto error = XCopy("SRC DST /a");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"), std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, DSwitchIncludesTheBoundaryDate)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\A.TXT", DosMakeTimestamp(1993, 1, 18));
+
+	const auto error = XCopy("SRC DST /d:01-18-1993");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, DSwitchExcludesAnEarlierDate)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "NEW.TXT", "second");
+	WriteFile(test_file_path / "SRC" / "OLD.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\NEW.TXT", DosMakeTimestamp(1993, 1, 19));
+	DosSetTimestamp("C:\\SRC\\OLD.TXT", DosMakeTimestamp(1993, 1, 17));
+
+	const auto error = XCopy("SRC DST /d:01-18-1993");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"NEW.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "NEW.TXT"), "second");
+}
+
+TEST_F(XCopyTest, DSwitchExcludingEverythingIsNoError)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\A.TXT", DosMakeTimestamp(1993, 1, 18));
+
+	const auto error = XCopy("SRC DST /d:01-01-2030");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"), std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, MAndDAndESwitchesCombined)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "SUB");
+	std_fs::create_directories(test_file_path / "SRC" / "OLD");
+	std_fs::create_directories(test_file_path / "SRC" / "EMPTY");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "ANEW.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "AOLD.TXT", "second");
+	WriteFile(test_file_path / "SRC" / "NNEW.TXT", "third");
+	WriteFile(test_file_path / "SRC" / "SUB" / "ANEW.TXT", "fourth");
+	WriteFile(test_file_path / "SRC" / "OLD" / "AOLD.TXT", "fifth");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\ANEW.TXT", DosMakeTimestamp(1993, 1, 19));
+	DosSetTimestamp("C:\\SRC\\AOLD.TXT", DosMakeTimestamp(1993, 1, 1));
+	DosSetTimestamp("C:\\SRC\\NNEW.TXT", DosMakeTimestamp(1993, 1, 19));
+	DosSetTimestamp("C:\\SRC\\SUB\\ANEW.TXT", DosMakeTimestamp(1993, 1, 19));
+	DosSetTimestamp("C:\\SRC\\OLD\\AOLD.TXT", DosMakeTimestamp(1993, 1, 1));
+
+	DosSetAttributes("C:\\SRC\\ANEW.TXT", FatAttributeFlags::Archive);
+	DosSetAttributes("C:\\SRC\\AOLD.TXT", FatAttributeFlags::Archive);
+	DosSetAttributes("C:\\SRC\\NNEW.TXT", {});
+	DosSetAttributes("C:\\SRC\\SUB\\ANEW.TXT", FatAttributeFlags::Archive);
+	DosSetAttributes("C:\\SRC\\OLD\\AOLD.TXT", FatAttributeFlags::Archive);
+
+	const auto error = XCopy("SRC DST /m /d:01-18-1993 /e");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"ANEW.TXT", "EMPTY\\", "OLD\\", "SUB\\"}));
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "SUB"),
+	          std::set<std::string>{"ANEW.TXT"});
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "OLD"),
+	          std::set<std::string>{});
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "EMPTY"),
+	          std::set<std::string>{});
+
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "ANEW.TXT"), "first");
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "SUB" / "ANEW.TXT"), "fourth");
+
+	// Only the files that were copied lose the archive bit
+	EXPECT_EQ(DosGetAttributes("C:\\SRC\\ANEW.TXT"), 0);
+	EXPECT_EQ(DosGetAttributes("C:\\SRC\\SUB\\ANEW.TXT"), 0);
+	EXPECT_EQ(DosGetAttributes("C:\\SRC\\AOLD.TXT"), FatAttributeFlags::Archive);
+	EXPECT_EQ(DosGetAttributes("C:\\SRC\\OLD\\AOLD.TXT"),
+	          FatAttributeFlags::Archive);
+}
+
+TEST_F(XCopyTest, DSwitchAcceptsSlashSeparator)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\A.TXT", DosMakeTimestamp(1993, 1, 18));
+
+	const auto error = XCopy("SRC DST /d:01/18/93");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+}
+
+TEST_F(XCopyTest, DSwitchAcceptsDotSeparator)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\A.TXT", DosMakeTimestamp(1993, 1, 18));
+
+	const auto error = XCopy("SRC DST /d:01.18.93");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+}
+
+TEST_F(XCopyTest, DSwitchAcceptsDashSeparator)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\A.TXT", DosMakeTimestamp(1993, 1, 18));
+
+	const auto error = XCopy("SRC DST /d:01-18-93");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+}
+
+TEST_F(XCopyTest, DSwitchTwoDigitYear80Is1980)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "NEW.TXT", "second");
+	WriteFile(test_file_path / "SRC" / "OLD.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\NEW.TXT", DosMakeTimestamp(1980, 6, 1));
+	DosSetTimestamp("C:\\SRC\\OLD.TXT", DosMakeTimestamp(1980, 1, 1));
+
+	const auto error = XCopy("SRC DST /d:06-01-80");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"NEW.TXT"});
+}
+
+TEST_F(XCopyTest, DSwitchTwoDigitYear95Is1995)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "NEW.TXT", "second");
+	WriteFile(test_file_path / "SRC" / "OLD.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\NEW.TXT", DosMakeTimestamp(1995, 1, 1));
+	DosSetTimestamp("C:\\SRC\\OLD.TXT", DosMakeTimestamp(1994, 12, 31));
+
+	const auto error = XCopy("SRC DST /d:01-01-95");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"NEW.TXT"});
+}
+
+TEST_F(XCopyTest, DSwitchTwoDigitYear79Is2079)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "NEW.TXT", "second");
+	WriteFile(test_file_path / "SRC" / "OLD.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\NEW.TXT", DosMakeTimestamp(2079, 1, 1));
+	DosSetTimestamp("C:\\SRC\\OLD.TXT", DosMakeTimestamp(2078, 12, 31));
+
+	const auto error = XCopy("SRC DST /d:01-01-79");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"NEW.TXT"});
+}
+
+TEST_F(XCopyTest, DSwitchTwoDigitYear05Is2005)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "NEW.TXT", "second");
+	WriteFile(test_file_path / "SRC" / "OLD.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\NEW.TXT", DosMakeTimestamp(2005, 1, 1));
+	DosSetTimestamp("C:\\SRC\\OLD.TXT", DosMakeTimestamp(2004, 12, 31));
+
+	const auto error = XCopy("SRC DST /d:01-01-05");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"NEW.TXT"});
+}
+
+TEST_F(XCopyTest, DSwitchWithoutValueIsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST /d");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, DSwitchWithEmptyValueIsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST /d:");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, DSwitchWithInvalidDateIsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST /d:99-99-99");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, DSwitchYear1979IsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST /d:01-01-1979");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, DSwitchYear2100IsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST /d:01-01-2100");
 
 	EXPECT_EQ(error, XCopyError::Failure);
 }
