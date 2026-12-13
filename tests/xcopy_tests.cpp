@@ -11,8 +11,10 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <set>
 #include <string>
 #include <system_error>
+#include <utility>
 
 #include "dos/drives.h"
 #include "dos/programs/mount.h"
@@ -99,6 +101,19 @@ protected:
 		}
 	}
 
+	static std::set<std::string> ListDirectory(const std_fs::path& path)
+	{
+		std::set<std::string> entries = {};
+		for (const auto& entry : std_fs::directory_iterator(path)) {
+			auto name = entry.path().filename().string();
+			if (entry.is_directory()) {
+				name += '\\';
+			}
+			entries.insert(name);
+		}
+		return entries;
+	}
+
 	static void WriteFile(const std_fs::path& path, const std::string& content)
 	{
 		std::ofstream out(path, std::ios::binary | std::ios::trunc);
@@ -152,6 +167,52 @@ protected:
 	{
 		ASSERT_TRUE(DOS_ChangeDir(path));
 	}
+
+	static void DosSetAttributes(const char* path,
+	                             const FatAttributeFlags attributes)
+	{
+		ASSERT_TRUE(DOS_SetFileAttr(path, attributes));
+	}
+
+	static uint8_t DosGetAttributes(const char* path)
+	{
+		FatAttributeFlags attributes = {};
+		EXPECT_TRUE(DOS_GetFileAttr(path, &attributes));
+		return attributes._data;
+	}
+
+	// Date and time, packed as DOS stores them
+	using Timestamp = std::pair<uint16_t, uint16_t>;
+
+	static Timestamp DosMakeTimestamp(const uint16_t year,
+	                                  const uint16_t month, const uint16_t day,
+	                                  const uint16_t hour   = 0,
+	                                  const uint16_t minute = 0)
+	{
+		return {DOS_PackDate(year, month, day),
+		        DOS_PackTime(hour, minute, 0)};
+	}
+
+	static void DosSetTimestamp(const char* path, const Timestamp& timestamp)
+	{
+		uint16_t handle = 0;
+		ASSERT_TRUE(DOS_OpenFile(path, OPEN_READWRITE, &handle));
+		EXPECT_TRUE(DOS_SetFileDate(handle, timestamp.second, timestamp.first));
+		DOS_CloseFile(handle);
+	}
+
+	static Timestamp DosGetTimestamp(const char* path)
+	{
+		Timestamp timestamp = {};
+		uint16_t handle     = 0;
+		if (!DOS_OpenFile(path, OPEN_READ, &handle)) {
+			ADD_FAILURE() << "Cannot open " << path;
+			return timestamp;
+		}
+		DOS_GetFileDate(handle, &timestamp.second, &timestamp.first);
+		DOS_CloseFile(handle);
+		return timestamp;
+	}
 };
 
 // Use unique test file paths, otherwise when running tests in parallel chunks
@@ -181,6 +242,656 @@ TEST_F(XCopyTest, OnlySourceCopiesToCurrentDir)
 
 	EXPECT_EQ(error, XCopyError::NoError);
 	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, BaselineCopySucceeds)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, NoArgsIsFailure)
+{
+	const auto error = XCopy("");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, ThreeOperandsIsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST EXTRA");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, UnknownSwitchLetterIsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST /Q");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, SwitchBeforeOperandsIsSupported)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("/S SRC DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, SemicolonDelimitsOperands)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC;DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, CommaDelimitsOperands)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC,DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, SourceDirectoryImpliesWildcard)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"A.TXT", "B.TXT"}));
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "B.TXT"), "second");
+}
+
+TEST_F(XCopyTest, SourceNonexistentFileIsFileNotFound)
+{
+	std_fs::create_directories(test_file_path / "DST");
+	EmptyDriveCache();
+
+	const auto error = XCopy("NOSUCH.XYZ DST");
+
+	EXPECT_EQ(error, XCopyError::FileNotFound);
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"), std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, SourceNonexistentDirectoryIsFailure)
+{
+	std_fs::create_directories(test_file_path / "DST");
+	EmptyDriveCache();
+
+	// The trailing slash is important otherwise XCOPY thinks it's a file
+	// and produces a FileNotFound error
+	const auto error = XCopy("NODIR\\ DST");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"), std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, SourceHiddenFileIsSkipped)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "H.TXT", "hidden");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\SRC\\H.TXT",
+	                 FatAttributeFlags::Hidden | FatAttributeFlags::Archive);
+
+	const auto error = XCopy("SRC DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, SourceReadOnlyFileIsCopied)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\SRC\\A.TXT",
+	                 FatAttributeFlags::ReadOnly | FatAttributeFlags::Archive);
+
+	const auto error = XCopy("SRC DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+	EXPECT_EQ(DosGetAttributes("C:\\DST\\A.TXT"), FatAttributeFlags::Archive);
+}
+
+TEST_F(XCopyTest, SourceSingleFileIsCopied)
+{
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "A.TXT", "first");
+	WriteFile(test_file_path / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("A.TXT DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, SourceDotRelativePathIsSupported)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy(".\\SRC\\A.TXT DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, SourceParentRelativePathIsSupported)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "A.TXT", "first");
+	EmptyDriveCache();
+
+	DosChangeDirectory("SRC");
+
+	const auto error = XCopy("..\\A.TXT ..\\DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, SourceEmptyDirectoryIsFileNotFound)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST");
+
+	EXPECT_EQ(error, XCopyError::FileNotFound);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"), std::set<std::string>{});
+}
+
+// Unlike the /a, /m and /d filters, the search itself leaves out hidden
+// files, so XCOPY finds nothing at all.
+TEST_F(XCopyTest, SourceOnlyHiddenFilesIsFileNotFound)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "H.TXT", "hidden");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\SRC\\H.TXT",
+	                 FatAttributeFlags::Hidden | FatAttributeFlags::Archive);
+
+	const auto error = XCopy("SRC DST");
+
+	EXPECT_EQ(error, XCopyError::FileNotFound);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"), std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, SourceWildcardMatchingNothingIsFileNotFound)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC\\*.BAK DST");
+
+	EXPECT_EQ(error, XCopyError::FileNotFound);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"), std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, SourceInvalidDriveIsFailure)
+{
+	std_fs::create_directories(test_file_path / "DST");
+	EmptyDriveCache();
+
+	const auto error = XCopy("W: DST");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, SourceReservedDeviceIsFailure)
+{
+	std_fs::create_directories(test_file_path / "DST");
+	EmptyDriveCache();
+
+	const auto error = XCopy("NUL DST");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"), std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, DestFolderCreatedSilently)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	// Without the trailing slash XCOPY brings up the F/D prompt
+	const auto error = XCopy("SRC NEW\\SUB\\DIR\\");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ReadFile(test_file_path / "NEW" / "SUB" / "DIR" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, DestFolderNotCreatedWhenNothingMatches)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC\\NOSUCH.* NEW\\");
+
+	EXPECT_EQ(error, XCopyError::FileNotFound);
+
+	EXPECT_EQ(ListDirectory(test_file_path), std::set<std::string>{"SRC\\"});
+}
+
+TEST_F(XCopyTest, DestWildcardRenamesFiles)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST\\*.BAK");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"A.BAK", "B.BAK"}));
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.BAK"), "first");
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "B.BAK"), "second");
+}
+
+TEST_F(XCopyTest, DestQuestionMarkTemplateKeepsCharacter)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST\\?X*.*");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"AX.TXT", "BX.TXT"}));
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "AX.TXT"), "first");
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "BX.TXT"), "second");
+}
+
+TEST_F(XCopyTest, NoSwitchIgnoresSubdirectories)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "FULL");
+	std_fs::create_directories(test_file_path / "SRC" / "EMPTY");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "FULL" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, SSwitchRecursesButSkipsEmptyDirectories)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "FULL");
+	std_fs::create_directories(test_file_path / "SRC" / "EMPTY");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "FULL" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST /s");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"A.TXT", "FULL\\"}));
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "FULL"),
+	          std::set<std::string>{"B.TXT"});
+
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "FULL" / "B.TXT"), "second");
+}
+
+TEST_F(XCopyTest, ESwitchAloneImpliesS)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "FULL");
+	std_fs::create_directories(test_file_path / "SRC" / "EMPTY");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "FULL" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST /e");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"A.TXT", "EMPTY\\", "FULL\\"}));
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "FULL"),
+	          std::set<std::string>{"B.TXT"});
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "EMPTY"),
+	          std::set<std::string>{});
+
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "FULL" / "B.TXT"), "second");
+}
+
+TEST_F(XCopyTest, SAndETogetherAreSupported)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "FULL");
+	std_fs::create_directories(test_file_path / "SRC" / "EMPTY");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "FULL" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC DST /s /e");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"A.TXT", "EMPTY\\", "FULL\\"}));
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "FULL"),
+	          std::set<std::string>{"B.TXT"});
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "EMPTY"),
+	          std::set<std::string>{});
+
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "FULL" / "B.TXT"), "second");
+}
+
+TEST_F(XCopyTest, PatternAppliesAtEveryLevel)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "SUB");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.DAT", "data");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "SUB" / "B.DAT", "data");
+	WriteFile(test_file_path / "SRC" / "SUB" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC\\*.TXT DST /s");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"A.TXT", "SUB\\"}));
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "SUB"),
+	          std::set<std::string>{"B.TXT"});
+}
+
+TEST_F(XCopyTest, ESwitchCreatesDirectoryEmptiedByFilter)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "OLD");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "OLD" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\A.TXT", DosMakeTimestamp(1993, 1, 19));
+	DosSetTimestamp("C:\\SRC\\OLD\\B.TXT", DosMakeTimestamp(1993, 1, 1));
+
+	const auto error = XCopy("SRC DST /e /d:01-18-1993");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"A.TXT", "OLD\\"}));
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "OLD"),
+	          std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, SSwitchDoesNotCreateDestWhenNothingMatches)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "EMPTY");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC\\*.TXT NEW\\ /s");
+
+	EXPECT_EQ(error, XCopyError::FileNotFound);
+
+	EXPECT_EQ(ListDirectory(test_file_path), std::set<std::string>{"SRC\\"});
+}
+
+TEST_F(XCopyTest, ESwitchCreatesDestEvenWhenNothingMatches)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "EMPTY");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC\\*.TXT NEW\\ /e");
+
+	EXPECT_EQ(error, XCopyError::FileNotFound);
+
+	EXPECT_EQ(ListDirectory(test_file_path),
+	          (std::set<std::string>{"NEW\\", "SRC\\"}));
+	EXPECT_EQ(ListDirectory(test_file_path / "NEW"),
+	          std::set<std::string>{"EMPTY\\"});
+	EXPECT_EQ(ListDirectory(test_file_path / "NEW" / "EMPTY"),
+	          std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, DestinationSubtreeConflictIsOverwritten)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "SUB");
+	std_fs::create_directories(test_file_path / "DST" / "SUB");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	WriteFile(test_file_path / "SRC" / "SUB" / "B.TXT", "second");
+	WriteFile(test_file_path / "SRC" / "SUB" / "OLD.TXT", "new");
+	WriteFile(test_file_path / "DST" / "SUB" / "OLD.TXT", "old");
+	EmptyDriveCache();
+
+	// XCOPY silently overwrites if operating non-interactively
+	const auto error = XCopy("SRC DST /s");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          (std::set<std::string>{"A.TXT", "SUB\\"}));
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "SUB"),
+	          (std::set<std::string>{"B.TXT", "OLD.TXT"}));
+
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "SUB" / "B.TXT"), "second");
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "SUB" / "OLD.TXT"), "new");
+}
+
+TEST_F(XCopyTest, DestinationDoesNotInheritReadOnly)
+{
+	constexpr auto ReadOnlyArchive = FatAttributeFlags::ReadOnly |
+	                                 FatAttributeFlags::Archive;
+
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\SRC\\A.TXT", ReadOnlyArchive);
+
+	const auto error = XCopy("SRC DST");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "first");
+	EXPECT_EQ(DosGetAttributes("C:\\DST\\A.TXT"), FatAttributeFlags::Archive);
+}
+
+TEST_F(XCopyTest, TimestampsArePreservedAcrossRecursion)
+{
+	const auto timestamp = DosMakeTimestamp(1987, 6, 5);
+
+	std_fs::create_directories(test_file_path / "SRC" / "SUB");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "SUB" / "B.TXT", "second");
+	EmptyDriveCache();
+
+	DosSetTimestamp("C:\\SRC\\SUB\\B.TXT", timestamp);
+
+	EXPECT_EQ(XCopy("SRC\\*.* DST\\ /S"), XCopyError::NoError);
+
+	const auto error = XCopy("SRC DST /s");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST" / "SUB"),
+	          std::set<std::string>{"B.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "SUB" / "B.TXT"), "second");
+	EXPECT_EQ(DosGetTimestamp("C:\\DST\\SUB\\B.TXT"), timestamp);
+}
+
+TEST_F(XCopyTest, ReadOnlyDestinationFileIsFailure)
+{
+	constexpr auto ReadOnlyArchive = FatAttributeFlags::ReadOnly |
+	                                 FatAttributeFlags::Archive;
+
+	std_fs::create_directories(test_file_path / "SRC");
+	std_fs::create_directories(test_file_path / "DST");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "new");
+	WriteFile(test_file_path / "DST" / "A.TXT", "old");
+	EmptyDriveCache();
+
+	DosSetAttributes("C:\\DST\\A.TXT", ReadOnlyArchive);
+
+	const auto error = XCopy("SRC DST /s");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "DST"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "DST" / "A.TXT"), "old");
+	// Does not clear read only on failure
+	EXPECT_EQ(DosGetAttributes("C:\\DST\\A.TXT"), ReadOnlyArchive);
+}
+
+TEST_F(XCopyTest, CyclicSelfCopyWithSSwitchIsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC SRC /s");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+	// Check that SRC is preserved
+	EXPECT_EQ(ListDirectory(test_file_path / "SRC"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "SRC" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, CyclicCopyToCurrentDirWithSSwitchIsFailure)
+{
+	WriteFile(test_file_path / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("*.* . /s");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+}
+
+TEST_F(XCopyTest, DestinationBelowSourceWithoutSSwitchIsSupported)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "SUB");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC SRC\\SUB");
+
+	EXPECT_EQ(error, XCopyError::NoError);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "SRC" / "SUB"),
+	          std::set<std::string>{"A.TXT"});
+	EXPECT_EQ(ReadFile(test_file_path / "SRC" / "SUB" / "A.TXT"), "first");
+}
+
+TEST_F(XCopyTest, DestinationBelowSourceWithSSwitchIsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC" / "SUB");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC SRC\\SUB /s");
+
+	EXPECT_EQ(error, XCopyError::Failure);
+
+	EXPECT_EQ(ListDirectory(test_file_path / "SRC" / "SUB"),
+	          std::set<std::string>{});
+}
+
+TEST_F(XCopyTest, InvalidDriveAsDestinationIsFailure)
+{
+	std_fs::create_directories(test_file_path / "SRC");
+	WriteFile(test_file_path / "SRC" / "A.TXT", "first");
+	EmptyDriveCache();
+
+	const auto error = XCopy("SRC W: /s");
+
+	EXPECT_EQ(error, XCopyError::Failure);
 }
 
 } // namespace
