@@ -38,6 +38,7 @@ add_executable(dosbox_tests
     support_tests.cpp
     unicode_tests.cpp
     window_geometry_tests.cpp
+    xcopy_tests.cpp
     multi_prefix_tests.cpp
 )
 
