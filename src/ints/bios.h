@@ -130,6 +130,8 @@ void BIOS_Destroy();
 
 bool BIOS_AddKeyToBuffer(uint16_t code);
 
+bool BIOS_ConsumeCtrlC();
+
 void INT10_ReloadRomFonts();
 
 void BIOS_SetComPorts (uint16_t baseaddr[]);

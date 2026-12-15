@@ -8,9 +8,9 @@
 #include "cpu/cpu.h"
 #include "cpu/registers.h"
 #include "dos/dos.h"
-#include "hardware/input/keyboard.h"
 #include "hardware/memory.h"
 #include "hardware/port.h"
+#include "utils/ascii.h"
 
 static callback_number_t call_int16 = 0;
 static callback_number_t call_irq1  = 0;
@@ -24,6 +24,17 @@ struct KeyCodes {
 	uint16_t control = none;
 	uint16_t alt     = none;
 };
+
+static const std::pair<uint16_t, uint16_t> get_keyboard_buffer_boundaries()
+{
+	// Should be done for cga and others as well, to be tested.
+	if (is_machine_pcjr()) {
+		return std::make_pair(0x1e, 0x3e);
+	}
+
+	return std::make_pair(mem_readw(BIOS_KEYBOARD_BUFFER_START),
+	                      mem_readw(BIOS_KEYBOARD_BUFFER_END));
+}
 
 static const KeyCodes& get_key_codes_for(const uint8_t scan_code)
 {
@@ -166,21 +177,16 @@ static const KeyCodes& get_key_codes_for(const uint8_t scan_code)
 
 bool BIOS_AddKeyToBuffer(uint16_t code) {
 	if (mem_readb(BIOS_KEYBOARD_FLAGS2)&8) return true;
-	uint16_t start,end,head,tail,ttail;
-	if (is_machine_pcjr()) {
-		/* should be done for cga and others as well, to be tested */
-		start=0x1e;
-		end=0x3e;
-	} else {
-		start=mem_readw(BIOS_KEYBOARD_BUFFER_START);
-		end	 =mem_readw(BIOS_KEYBOARD_BUFFER_END);
+
+	const auto [start, end] = get_keyboard_buffer_boundaries();
+	const auto head         = mem_readw(BIOS_KEYBOARD_BUFFER_HEAD);
+	const auto tail         = mem_readw(BIOS_KEYBOARD_BUFFER_TAIL);
+
+	auto ttail = tail + 2;
+	if (ttail >= end) {
+		ttail = start;
 	}
-	head =mem_readw(BIOS_KEYBOARD_BUFFER_HEAD);
-	tail =mem_readw(BIOS_KEYBOARD_BUFFER_TAIL);
-	ttail=tail+2;
-	if (ttail>=end) {
-		ttail=start;
-	}
+
 	/* Check for buffer Full */
 	//TODO Maybe beeeeeeep or something although that should happend when internal buffer is full
 	if (ttail==head) return false;
@@ -194,20 +200,12 @@ static void add_key(uint16_t code) {
 }
 
 static bool get_key(uint16_t &code) {
-	uint16_t start,end,head,tail,thead;
-	if (is_machine_pcjr()) {
-		/* should be done for cga and others as well, to be tested */
-		start=0x1e;
-		end=0x3e;
-	} else {
-		start=mem_readw(BIOS_KEYBOARD_BUFFER_START);
-		end	 =mem_readw(BIOS_KEYBOARD_BUFFER_END);
-	}
-	head =mem_readw(BIOS_KEYBOARD_BUFFER_HEAD);
-	tail =mem_readw(BIOS_KEYBOARD_BUFFER_TAIL);
+	const auto [start, end] = get_keyboard_buffer_boundaries();
+	const auto head         = mem_readw(BIOS_KEYBOARD_BUFFER_HEAD);
+	const auto tail         = mem_readw(BIOS_KEYBOARD_BUFFER_TAIL);
 
 	if (head==tail) return false;
-	thead=head+2;
+	auto thead = head + 2;
 	if (thead>=end) thead=start;
 	mem_writew(BIOS_KEYBOARD_BUFFER_HEAD,thead);
 	code = real_readw(0x40,head);
@@ -657,3 +655,35 @@ void BIOS_SetupKeyboard(void) {
 	}
 }
 
+/**
+ * Checks if Ctrl+C has been pressed and empties the buffer if it was.
+ *
+ * Emulates what Ctrl+Break does under real MS-DOS.
+ *
+ * @return true if Ctrl+C is found in the keyboard buffer, false otherwise.
+ */
+bool BIOS_ConsumeCtrlC()
+{
+	const auto [start, end] = get_keyboard_buffer_boundaries();
+	const auto tail         = mem_readw(BIOS_KEYBOARD_BUFFER_TAIL);
+
+	auto pos = mem_readw(BIOS_KEYBOARD_BUFFER_HEAD);
+	// Bounded loop: in case a guest program has corrupted the pointers,
+	// we only scan up to end - start bytes.
+	for (auto i = start; pos != tail && i < end; i += 2) {
+		// pos holds the character, pos + 1 the scan code
+		if (real_readb(0x40, pos) == Ascii::CtrlC) {
+			// Setting the head to the tail empties the buffer
+			mem_writew(BIOS_KEYBOARD_BUFFER_HEAD, tail);
+			return true;
+		}
+
+		// Circular buffer increment
+		pos += 2;
+		if (pos >= end) {
+			pos = start;
+		}
+	}
+
+	return false;
+}
