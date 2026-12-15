@@ -22,9 +22,11 @@ OpenGL output, built on the SDL GPU API.
 
 ## Workflow
 
-- Branch lives on `origin` as `vv/sdl-gpu-output`, no upstream configured.
-- Rebase onto `jn/video-refactoring` as it moves; push with
-  `git push --force-with-lease origin vv/sdl-gpu-output`.
+- Branch lives on `origin` as `vv/sdl-gpu-output` and tracks it as its
+  upstream; day-to-day work is plain commit, push and pull.
+- Rebase onto `jn/video-refactoring` only occasionally, when it has changes
+  we need or that conflict with ours. Only that push needs
+  `git push --force-with-lease`.
 - Every commit must compile on its own (project rule).
 
 ## Settled decisions
