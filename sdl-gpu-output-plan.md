@@ -77,9 +77,13 @@ OpenGL output, built on the SDL GPU API.
   assigns descriptor sets, bindings and locations to match SDL GPU's layout.
   Converting an OpenGL GLSL shader takes two edits:
   1. Add `#pragma dialect vulkan`.
-  2. Move the loose non-texture `uniform`s into a single uniform block (any
-     block name; parameters are found by member name).
-- At most one uniform block per shader stage.
+  2. Move the loose non-texture `uniform`s into one uniform block, declared
+     once before `#if defined(VERTEX)` so both stages share it (any block
+     name; parameters are found by member name). glslang links both stages
+     as one program, and blocks with the same name or with shared members
+     must match exactly across stages (experiment 3).
+- One uniform block per shader, shared by both stages; both stages get the
+  same bytes.
 
 ### Shader cache
 
@@ -131,8 +135,15 @@ OpenGL output, built on the SDL GPU API.
 
 ### Key mapper
 
-- Under `sdlgpu`, the mapper draws via `SDL_CreateGPURenderer()` (SDL 3.4+)
-  on our GPU device. To verify with experiment 1.
+- Under `sdlgpu`, the mapper keeps its current drawing code, on an SDL
+  renderer created with `SDL_CreateGPURenderer(our_device, window)` (SDL
+  3.4+) on the window our device already claimed (experiment 1).
+- Opening the mapper: `SDL_WaitForGPUIdle()`, then create the renderer.
+  Closing it: `SDL_DestroyRenderer()`; the window stays claimed by our device.
+- Creating the renderer changes our device's swapchain settings (SDR,
+  vsync, one frame in flight), and destroying it doesn't restore them. After
+  closing the mapper, re-apply ours with `SDL_SetGPUSwapchainParameters()`
+  and `SDL_SetGPUAllowedFramesInFlight()`.
 
 ### Testing
 
@@ -142,8 +153,8 @@ OpenGL output, built on the SDL GPU API.
   - All platforms: glslang → SPIR-V (validated with `spirv-val`), then
     SPIRV-Cross output for every target the platform links.
   - Windows: HLSL → DXC → DXIL.
-  - macOS: MSL compiled by the Metal framework (needs a Metal device on the
-    CI runner, see experiment 2).
+  - macOS: MSL compiled by the Metal framework, on the runner's virtual GPU
+    (experiment 2).
   - Negative cases: a broken shader and an OpenGL-dialect shader on `sdlgpu`
     fail with the expected errors.
 - Pipeline tests (from step 5): for every bundled shader, create the SDL GPU
@@ -152,19 +163,22 @@ OpenGL output, built on the SDL GPU API.
   though they compile (e.g., unsigned DXIL). They run on CI on all three
   platforms:
   - Windows: WARP, Direct3D 12's software driver, part of Windows. The CI
-    runners have no GPU, so SDL should pick WARP as the only adapter (to
-    confirm in experiment 4).
+    runners have no GPU, so SDL picks WARP ("Microsoft Basic Render Driver")
+    and creates a D3D12 device with no window (confirmed in experiment 4).
   - Linux: lavapipe, Mesa's software Vulkan driver. Add `mesa-vulkan-drivers`
     to `extras/linux/ubuntu-24.04-packages.txt`, and run the tests with
     `SDL_VIDEO_DRIVER=offscreen` (SDL's offscreen video driver supports
     Vulkan). Leave SDL's `REQUIRE_HARDWARE_ACCELERATION` option off, so
     lavapipe is accepted.
-  - macOS: Metal has no software driver, so the tests need the runner's
-    virtual GPU (experiment 2). Both macOS CI jobs run on `macos-26-arm64`
+  - macOS: the runner's virtual GPU, "Apple Paravirtual device" (Mac2 GPU
+    family, which is all SDL's Metal backend requires). Both macOS CI jobs
+    run on `macos-26-arm64`
     virtual machines: x86_64 is cross-compiled there and its tests run under
     Rosetta.
 - Bundled shaders converted to Vulkan GLSL must look identical on `opengl`
-  (screenshot comparison before/after).
+  (screenshot comparison before/after). Allow a difference of 1 per colour
+  channel: on the macOS CI software renderer a few pixels of `crt-hyllian`
+  came out 1 level off (experiment 3); NVIDIA and Mesa matched exactly.
 - Testing by hand on real GPUs before each upstream PR, on whatever hardware
   the team has, and asking for testers in the PR for the rest:
   - Windows: NVIDIA (RTX 5080 available), AMD, Intel
@@ -181,13 +195,32 @@ OpenGL output, built on the SDL GPU API.
   exclude `dxil.dll`.
 - macOS deployment target is 12.0: set SPIRV-Cross's MSL version to match.
 - macOS OpenGL stops at 4.1, so `GL_ARB_shading_language_420pack` is missing
-  there and the generated GLSL 330 has no `binding` qualifiers. The OpenGL
-  renderer binds samplers and the uniform block by name.
+  there. Turn off SPIRV-Cross's 420pack option for the GLSL 330 output on all
+  platforms (with it on, SPIRV-Cross still writes `binding` qualifiers and
+  macOS fails to compile them). The OpenGL renderer binds samplers and the
+  uniform block by name.
+- Size the OpenGL uniform buffer from `GL_UNIFORM_BLOCK_DATA_SIZE`, or the
+  reflected size rounded up to 16 bytes: std140 padding made `crt-hyllian`'s
+  68-byte block 80 bytes. The reflected member offsets matched GL's.
 - Vertex outputs and fragment inputs must get matching locations: compile
-  both stages in one glslang program so they are matched by name.
-- Bundled shaders on `opengl` now go through glslang and SPIRV-Cross the
-  first time they're loaded (before they're in the shader cache): measure
-  that first-run cost in experiment 3.
+  both stages in one glslang program and call
+  `mapIO(program.getGlslIoResolver(EShLangVertex), GetGlslIoMapper())`, so
+  they are matched by name. Plain `mapIO()` matches them by declaration
+  order.
+- Assign SDL GPU's descriptor sets by patching the set and binding words in
+  the SPIR-V after glslang generates it (positions from SPIRV-Cross's
+  `get_binary_offset_for_decoration()`; about 0.2 ms). glslang has no option
+  for a per-resource-type set.
+- `ShaderPragmaParser` needs a `dialect` case; today `#pragma dialect vulkan`
+  makes it fail. glslang ignores our custom `#pragma` lines.
+- First-run cost of our compile steps for `crt-hyllian` (glslang +
+  SPIRV-Cross, both stages, experiment 3): about 20–50 ms cold and under
+  10 ms warm on every platform. On Windows, loading DXC took about 0.1 s
+  and DXC adds about 30 ms per shader on every compile, which the shader
+  cache removes. On macOS the first Metal compile of a shader took about
+  1.2 s on the CI virtual GPU. macOS keeps compiled shaders on disk, across
+  runs, restarts and rebuilds of the program (measured on an M3 MacBook Pro:
+  0.0 ms after a restart), so only the first run with a new shader pays it.
 - Add glslang (BSD/MIT/Apache-2.0) and SPIRV-Cross (Apache-2.0) to `LICENSE`.
   `licenses/` has no `Apache-2.0.txt` yet, even though `glad` uses it, so
   add one. Apache-2.0 is not new to the project, and `mverb` (GPL-3.0)
@@ -210,26 +243,49 @@ OpenGL output, built on the SDL GPU API.
 
 ## Experiments (throwaway code, before step 1)
 
-1. Mapper: `SDL_CreateGPURenderer()` on a window already claimed by our
-   GPU device.
-2. Metal on CI: does the GitHub `macos-26` runner have a Metal device, for
-   the MSL compile tests and the pipeline tests, natively and under Rosetta?
-   (One CI run on a scratch branch.)
-3. Convert `crt-hyllian` to Vulkan GLSL and compile it for all four targets.
-   Run the GLSL 330 output in today's OpenGL renderer and check it looks
-   identical to the original. Also confirms that
-   glslang's automatic set/binding/location assignment works for us,
-   including vertex→fragment location matching, and that our custom
-   `#pragma` lines pass through glslang, and measures compile time.
+1. Done (Dec 2026): `SDL_CreateGPURenderer()` works on a window our GPU
+   device has already claimed, on D3D12, Vulkan and Metal (see Key mapper).
+   - SDL counts claims per device, so the renderer sharing our device can
+     claim the window again, and destroying it leaves our claim in place.
+   - Passed locally on an RTX 5080 (D3D12 and Vulkan), and on CI on WARP,
+     lavapipe (Xvfb) and the macOS runner's virtual GPU: the mapper's
+     rects and debug text read back correctly, and our own frames drew
+     correctly after the mapper closed.
+2. Done (Dec 2026): the `macos-26` runner has a usable Metal device, natively
+   and under Rosetta.
+   - One device, "Apple Paravirtual device" (Mac2; no Apple7/Apple8 families,
+     which only gate texture formats we don't use).
+   - MSL 2.4 compiles (vertex + fragment with texture, sampler and uniform
+     buffer), a broken shader is rejected, the pipeline builds, and an
+     offscreen draw reads back with every pixel correct, on arm64 and x86_64.
+   - The first MSL compile in a fresh process took 0.6 s; the Metal framework
+     caches compiled MSL, so repeats took 0.1 ms.
+3. Done (Dec 2026): `crt-hyllian` converted to Vulkan GLSL compiles to
+   SPIR-V, GLSL 330, HLSL 6.0 → DXIL and MSL 2.4 on every platform, and the
+   native compilers accept it (DXC with `dxcompiler.dll` alone; Metal on
+   the macOS runner).
+   - On `opengl` the GLSL 330 output renders the same as the original:
+     identical on an RTX 5080 and on Mesa llvmpipe, and within 1 level in
+     6 pixels on the macOS software renderer.
+   - Findings are recorded in Shaders (the shared uniform block) and in
+     Implementation notes (420pack, uniform buffer size, `mapIO`, set
+     patching, the pragma parser and compile times).
 4. Done (Dec 2026): D3D12 accepts DXIL from `dxcompiler.dll` alone.
    - DXC 1.9 with no `dxil.dll` present, compiling `vs_6_0`/`ps_6_0`: the
      container hash is filled in and `dxil.dll` is never loaded.
    - `CreateGraphicsPipelineState` succeeds on an RTX 5080 and on WARP
      (Windows 11 24H2). Unvalidated DXIL (`-Vd`, zero hash) fails with
      `E_INVALIDARG` on both, so the signature is checked and we pass it.
-   - Still to check, in one CI run on a scratch branch: older D3D12
-     runtimes (WARP on the `windows-2022` runner), and that SDL picks WARP
-     on the `windows-2025-vs2026` runner used by our CI.
+   - Same result on the `windows-2022` (Server 2022, build 20348) and
+     `windows-2025-vs2026` (Server 2025, build 26100) runners, on WARP.
+     There SDL also created a D3D12 device with no window, built a pipeline
+     from our DXIL and drew into an offscreen texture with correct pixels.
+     `dxil.dll` was never loaded.
+   - WARP on Server 2022 goes up to Shader Model 6.2; we compile for 6.0.
+   - On Server 2022 SDL warns that `UnrestrictedBufferTextureCopyPitch` is
+     unsupported (older D3D12 runtimes, as on Windows 10). The offscreen
+     readback still worked; frame upload on such runtimes gets checked in
+     the pipeline tests and by hand.
 
 ## Steps
 
@@ -257,4 +313,4 @@ Both wait for `jn/video-refactoring` to be merged.
 
 ## Open questions
 
-None. The experiments may raise new ones.
+None.
