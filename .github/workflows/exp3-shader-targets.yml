@@ -1,0 +1,104 @@
+name: Experiment 3 - shader targets
+
+on:
+  push:
+    branches: [vv/sdl-gpu-exp3-shader-targets]
+  workflow_dispatch:
+
+jobs:
+  run:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025-vs2026
+            triplet: x64-windows-static
+          - os: ubuntu-24.04
+            triplet: x64-linux
+          - os: macos-26
+            triplet: arm64-osx
+    defaults:
+      run:
+        shell: bash
+    env:
+      EXP: experiments/shader-targets
+      VCPKG_BASELINE: 5f96cd15fd745122cf27e0524606d6c1efc5fd07
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set vcpkg env
+        run: |
+          echo "VCPKG_ROOT=${VCPKG_INSTALLATION_ROOT}" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            echo "VCPKG_DEFAULT_BINARY_CACHE=C:\\vcpkg_bin_cache" >> "$GITHUB_ENV"
+            echo "BUILD_DIR=C:/b" >> "$GITHUB_ENV"
+          else
+            echo "VCPKG_DEFAULT_BINARY_CACHE=${{ github.workspace }}/vcpkg_bin_cache" >> "$GITHUB_ENV"
+            echo "BUILD_DIR=${{ github.workspace }}/build" >> "$GITHUB_ENV"
+          fi
+
+      - name: Checkout vcpkg to baseline
+        run: |
+          cd "${VCPKG_ROOT}"
+          git fetch -q
+          git checkout -q "$VCPKG_BASELINE"
+          ./bootstrap-vcpkg.sh -disableMetrics
+
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: exp3-vcpkg-${{ matrix.os }}-${{ env.VCPKG_BASELINE }}-${{ hashFiles('experiments/shader-targets/vcpkg.json') }}
+
+      - name: Create binary cache dir
+        run: mkdir -p "${VCPKG_DEFAULT_BINARY_CACHE}"
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build xvfb mesa-utils libgl1-mesa-dri \
+            $(cat extras/linux/ubuntu-24.04-packages.txt)
+
+      - name: Install macOS tools
+        if: runner.os == 'macOS'
+        run: brew install ninja || true
+
+      - name: Set up MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure
+        run: |
+          cmake -S "$EXP" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} \
+            -DCMAKE_TOOLCHAIN_FILE="${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
+
+      - name: Build
+        run: cmake --build "$BUILD_DIR"
+
+      - name: Run shader_targets
+        run: |
+          mkdir -p out
+          "$BUILD_DIR/shader_targets" "$EXP/shaders" out | tee out/shader_targets.txt
+
+      - name: Run gl_compare (Linux, under xvfb with llvmpipe)
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24" glxinfo -B || true
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x1024x24" \
+            "$BUILD_DIR/gl_compare" "$EXP/shaders" out | tee out/gl_compare.txt
+
+      - name: Run gl_compare
+        if: runner.os != 'Linux'
+        run: |
+          "$BUILD_DIR/gl_compare" "$EXP/shaders" out | tee out/gl_compare.txt
+
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exp3-${{ matrix.os }}
+          path: out

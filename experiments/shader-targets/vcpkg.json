@@ -1,0 +1,24 @@
+{
+  "name": "shader-targets",
+  "version": "0.0.1",
+  "dependencies": [
+    "glslang",
+    "spirv-cross",
+    "spirv-tools",
+    {
+      "name": "sdl3",
+      "default-features": false,
+      "features": [
+        {
+          "name": "x11",
+          "platform": "linux"
+        }
+      ]
+    },
+    {
+      "name": "directx-dxc",
+      "platform": "windows"
+    }
+  ],
+  "builtin-baseline": "5f96cd15fd745122cf27e0524606d6c1efc5fd07"
+}
