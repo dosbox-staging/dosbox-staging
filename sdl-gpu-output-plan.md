@@ -291,27 +291,28 @@ OpenGL output, built on the SDL GPU API.
 
 ## Steps
 
-Every commit compiles and the app works at every step.
+Every commit compiles and the app works at every step. Both PRs wait for
+`jn/video-refactoring` to be merged. Keep this list in sync with the
+progress list in the draft PR's description.
 
-1. Dependencies, `ShaderCompiler`, CI compile tests (no visible change)
-2. `opengl` accepts `#pragma dialect vulkan` shaders; one bundled shader
-   converted to prove it
-3. Convert the remaining bundled shaders (screenshot checks)
-4. Shader cache on disk
-5. `SdlGpuRenderer` basics: device, swapchain, frame upload, single pass,
-   `output = sdlgpu`, fallback chain, pipeline tests on CI
-6. Multi-pass and internal passes, presets, shader reload
-7. Post-shader readback (screenshots), vsync, colour space
-8. Key mapper
-9. User manual: `output = sdlgpu`, shader conversion guide
+### PR 1: `opengl` runs Vulkan GLSL shaders
 
-## Upstream PRs
+No change users should see.
 
-Both wait for `jn/video-refactoring` to be merged.
+- [ ] 1. Dependencies, `ShaderCompiler`, CI compile tests
+- [ ] 2. `opengl` accepts `#pragma dialect vulkan` shaders; one bundled shader
+      converted to prove it
+- [ ] 3. Convert the remaining bundled shaders (screenshot checks)
+- [ ] 4. Shader cache on disk
 
-- PR 1: steps 1–4 (OpenGL runs Vulkan GLSL; bundled shaders converted;
-  shader cache)
-- PR 2: steps 5–9 (the `sdlgpu` output)
+### PR 2: the `sdlgpu` output
+
+- [ ] 5. `SdlGpuRenderer` basics: device, swapchain, frame upload, single pass,
+      `output = sdlgpu`, fallback chain, pipeline tests on CI
+- [ ] 6. Multi-pass and internal passes, presets, shader reload
+- [ ] 7. Post-shader readback (screenshots), vsync, colour space
+- [ ] 8. Key mapper
+- [ ] 9. User manual: `output = sdlgpu`, shader conversion guide
 
 ## Open questions
 
