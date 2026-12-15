@@ -43,7 +43,7 @@ jobs:
         run: |
           cd "${VCPKG_ROOT}"
           git fetch -q
-          git checkout -q "$VCPKG_BASELINE"
+          git checkout -q -f "$VCPKG_BASELINE"
           ./bootstrap-vcpkg.sh -disableMetrics
 
       - name: Restore vcpkg binary cache
