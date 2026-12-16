@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The DOSBox Staging Team
+// SPDX-FileCopyrightText: 2026-2026 The DOSBox Staging Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Standalone FSIN/FCOS probe: input operation, raw exponent, significand, CW.
 // operation 0 = sine, 1 = cosine; compile with SOFTWARE for this backend.
@@ -16,6 +16,7 @@ struct __attribute__((packed)) Raw {
 	uint64_t sig;
 	uint16_t exp;
 };
+
 int main()
 {
 	int op;

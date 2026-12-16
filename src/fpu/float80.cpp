@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The DOSBox Staging Team
+// SPDX-FileCopyrightText: 2026-2026 The DOSBox Staging Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "fpu/float80.h"
 #include <array>
@@ -6,42 +6,52 @@
 
 namespace x87 {
 using namespace softfloat;
+
 namespace {
 // Transcendental evaluation uses software binary128 guard precision. No host
 // floating-point operations or host rounding mode enter these calculations.
 using Float128 = float128_t;
+
 Float128 to_float128(const int64_t value)
 {
 	return i64_to_f128(value);
 }
+
 Float128 to_float128(const Float value)
 {
 	return extF80_to_f128(value);
 }
+
 Float128 operator+(Float128 a, Float128 b)
 {
 	return f128_add(a, b);
 }
+
 Float128 operator-(Float128 a, Float128 b)
 {
 	return f128_sub(a, b);
 }
+
 Float128 operator*(Float128 a, Float128 b)
 {
 	return f128_mul(a, b);
 }
+
 Float128 operator/(Float128 a, Float128 b)
 {
 	return f128_div(a, b);
 }
+
 bool operator==(Float128 a, Float128 b)
 {
 	return f128_eq(a, b);
 }
+
 bool operator<(Float128 a, Float128 b)
 {
 	return f128_lt(a, b);
 }
+
 Float128 bits(uint64_t hi, uint64_t lo)
 {
 	Float128 f = {};
@@ -54,27 +64,33 @@ Float128 bits(uint64_t hi, uint64_t lo)
 #endif
 	return f;
 }
+
 Float128 pi()
 {
 	return bits(0x4000921fb54442d1, 0x8469898cc51701b8);
 }
+
 Float128 ln2()
 {
 	return bits(0x3ffe62e42fefa39e, 0xf35793c7673007e6);
 }
+
 struct SoftFloatStateGuard {
 	uint_fast8_t rounding = softfloat_roundingMode;
 	uint_fast8_t flags    = softfloat_exceptionFlags;
+
 	SoftFloatStateGuard()
 	{
 		softfloat_roundingMode   = softfloat_round_near_even;
 		softfloat_exceptionFlags = 0;
 	}
+
 	~SoftFloatStateGuard()
 	{
 		softfloat_roundingMode   = rounding;
 		softfloat_exceptionFlags = flags;
 	}
+
 	Float result(Float128 a)
 	{
 		softfloat_roundingMode   = rounding;
@@ -88,6 +104,7 @@ struct SoftFloatStateGuard {
 		return out;
 	}
 };
+
 Float128 twice_atanh(Float128 z)
 {
 	// After range reduction, |z| <= 1/3.
@@ -102,6 +119,7 @@ Float128 twice_atanh(Float128 z)
 	}
 	return to_float128(2) * sum;
 }
+
 Float128 arctangent(Float128 a)
 {
 	bool reciprocal = to_float128(1) < a;
@@ -256,11 +274,12 @@ static void sincosq(Float a, Float128& sine, Float128& cosine)
 	if (e >= -1) {
 		// Intel SDM Vol. 1, 8.3.8 defines Pi =
 		// 0.C90FDAA22168C234C * 2^2 (66 significant bits).
-		// Keep the existing fixed-point reduction, but reduce against Pi
-		// rather than mathematical pi. These little-endian limbs are
+		// Keep the existing fixed-point reduction, but reduce against
+		// Pi rather than mathematical pi. These little-endian limbs are
 		// floor(2^256 * 2/Pi) = floor(2^323 / 0xC90FDAA22168C234C).
-		// Multiplying the fractional quotient by mathematical pi/2 below
-		// approximates sin/cos(x*pi/Pi), as described in that section.
+		// Multiplying the fractional quotient by mathematical pi/2
+		// below approximates sin/cos(x*pi/Pi), as described in that
+		// section.
 		constexpr std::array<uint32_t, 8> inv_pi = {0x80d6c260,
 		                                            0x767cec1f,
 		                                            0x055cd5ba,

@@ -398,14 +398,17 @@ static inline void FPU_FLD_F32_EA(PhysPt addr)
 {
 	FPU_FLD_F32(addr, 8);
 }
+
 static inline void FPU_FLD_F64_EA(PhysPt addr)
 {
 	FPU_FLD_F64(addr, 8);
 }
+
 static inline void FPU_FLD_I32_EA(PhysPt addr)
 {
 	FPU_FLD_I32(addr, 8);
 }
+
 static inline void FPU_FLD_I16_EA(PhysPt addr)
 {
 	FPU_FLD_I16(addr, 8);
@@ -544,6 +547,7 @@ static void FPU_FSQRT(void)
 	// flags and such :)
 	return;
 }
+
 static void FPU_FPATAN(void)
 {
 	fpu.regs[STV(1)].d = std::atan2(fpu.regs[STV(1)].d, fpu.regs[TOP].d);
@@ -551,6 +555,7 @@ static void FPU_FPATAN(void)
 	// flags and such :)
 	return;
 }
+
 static void FPU_FPTAN(void)
 {
 	fpu.regs[TOP].d = std::tan(fpu.regs[TOP].d);
@@ -992,26 +997,32 @@ static inline void FPU_FADD_EA(Bitu op1)
 {
 	FPU_FADD(op1, 8);
 }
+
 static inline void FPU_FMUL_EA(Bitu op1)
 {
 	FPU_FMUL(op1, 8);
 }
+
 static inline void FPU_FSUB_EA(Bitu op1)
 {
 	FPU_FSUB(op1, 8);
 }
+
 static inline void FPU_FSUBR_EA(Bitu op1)
 {
 	FPU_FSUBR(op1, 8);
 }
+
 static inline void FPU_FDIV_EA(Bitu op1)
 {
 	FPU_FDIV(op1, 8);
 }
+
 static inline void FPU_FDIVR_EA(Bitu op1)
 {
 	FPU_FDIVR(op1, 8);
 }
+
 static inline void FPU_FCOM_EA(Bitu op1)
 {
 	FPU_FCOM(op1, 8);

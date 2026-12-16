@@ -1,9 +1,10 @@
-// SPDX-FileCopyrightText: 2026 The DOSBox Staging Team
+// SPDX-FileCopyrightText: 2026-2026 The DOSBox Staging Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Standalone software transcendental probe for check_fpu_math.py.
 #include "fpu/float80.h"
 #include <cstdio>
 using namespace softfloat;
+
 int main()
 {
 	int op, rc;
