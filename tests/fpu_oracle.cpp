@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The DOSBox Staging Team
+// SPDX-FileCopyrightText: 2026-2026 The DOSBox Staging Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Standalone differential oracle. See docs/fpu-80bit.md for build/run commands.
 #include <bit>
@@ -13,6 +13,7 @@
 #include "fpu/fpu.h"
 #include "fpu/fpu_instructions.h"
 FPU_rec fpu = {};
+
 struct Raw {
 	uint64_t sig;
 	uint16_t exp;
