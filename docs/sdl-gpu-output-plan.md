@@ -23,11 +23,32 @@ OpenGL output, built on the SDL GPU API.
 
 ## Workflow
 
-- Branch lives on `origin` as `vv/sdl-gpu-output` and tracks it as its
-  upstream; day-to-day work is plain commit, push and pull.
+- Progress is tracked in issue #5213, whose checklist matches the Steps
+  below.
+- One branch per PR, each based on the previous one, so each PR shows only
+  its own commits:
+
+  | PR | Branch                 | Base                                    |
+  |----|------------------------|-----------------------------------------|
+  | 1  | `vv/sdl-gpu-output`    | `jn/video-refactoring`, later `main`    |
+  | 2  | `vv/sdl-gpu-output-2`  | `vv/sdl-gpu-output`                     |
+  | 3  | `vv/sdl-gpu-output-3`  | `vv/sdl-gpu-output-2`                   |
+  | 4  | `vv/sdl-gpu-output-4`  | `vv/sdl-gpu-output-3`                   |
+  | 5  | `vv/sdl-gpu-output-5`  | `vv/sdl-gpu-output-4`                   |
+
+- Each branch tracks its namesake on `origin`; day-to-day work is plain
+  commit, push and pull.
+- Each PR ticks its own steps in this plan and updates the design docs, in
+  its own branch.
 - Rebase onto `jn/video-refactoring` only occasionally, when it has changes
-  we need or that conflict with ours. Only that push needs
-  `git push --force-with-lease`.
+  we need or that conflict with ours. Rebase the top branch with
+  `git rebase --update-refs` (on by default in this clone via
+  `rebase.updateRefs`), which moves every branch below it too, then push each
+  branch with `git push --force-with-lease`.
+- The repo merges by rebase and deletes merged branches. When a PR merges,
+  GitHub moves the next PR's base to `main`; then run
+  `git rebase origin/main` on the next branch once (git skips the commits
+  already on `main`) and force-push the chain.
 - Every commit must compile on its own (project rule).
 
 ## Settled decisions
@@ -166,7 +187,7 @@ OpenGL output, built on the SDL GPU API.
 ### Documentation
 
 - This plan, kept in `docs/` and updated as the work goes on. Its step
-  checklist matches the one in the draft PR's description.
+  checklist matches the one in issue #5213.
 - Design docs in `docs/`, in the style of `docs/fpu-80bit.md` (#5155). PR 1
   writes them for the code as it is then; every later PR updates them along
   with its code:
@@ -310,9 +331,9 @@ OpenGL output, built on the SDL GPU API.
 
 Every commit compiles and the app works at every step. All PRs wait for
 `jn/video-refactoring` to be merged. Keep this list in sync with the
-progress list in the draft PR's description.
+checklist in issue #5213.
 
-### PR 1: bundled shaders in Vulkan GLSL, compiled at build time
+### PR 1: bundled shaders in Vulkan GLSL, compiled at build time (#5212)
 
 No change users should see.
 
