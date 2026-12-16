@@ -3930,8 +3930,9 @@ void init_cpu_config_settings(SectionProp& secprop)
 	        "             point accuracy. FPU-intensive workloads may run about 50%\n"
 	        "             slower; the impact varies by workload.\n"
 	        "\n"
-	        "Restart DOSBox to apply changes. Independent of the 'core' setting.\n"
-	        "On x86-64 hosts, native x87 emulation is always used.");
+	        "Notes:\n"
+	        "  - Independent of the 'core' setting.\n"
+	        "  - On x86-64 hosts, native x87 emulation is always used.");
 
 	// Legacy `cycles` setting
 	pstring = secprop.AddString("cycles", DeprecatedButAllowed, "");
