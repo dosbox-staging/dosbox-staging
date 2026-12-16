@@ -1,326 +1,406 @@
 # SDL GPU output — plan
 
-The plan and progress of the SDL GPU output. It stays in the repo and is
-updated as the work goes on. How the code works is described in the design
-docs (see Documentation).
+- Contents: the plan and progress of the SDL GPU output
+- Kept in the repo; updated as the work goes on
+- How the code works: design docs (see Documentation)
 
 ## Goal
 
-A new graphics output, `output = sdlgpu`, side-by-side with the existing
-OpenGL output, built on the SDL GPU API.
-
-- Windows: Direct3D 12, or Vulkan
+- New output: `output = sdlgpu`, built on the SDL GPU API
+- Side-by-side with the `opengl` output
+- Windows: Direct3D 12 or Vulkan
 - Linux: Vulkan
 - macOS: Metal
 
 ## Dependencies on other work
 
-- Based on `jn/video-refactoring` (WIP). That branch reshapes the
-  `RenderBackend` interface (e.g., `UploadFrame()` replaces
-  `StartFrame()`/`EndFrame()`/`PrepareFrame()`).
-- Check it frequently for changes and adapt our work to them.
-- None of our PRs can be merged before `jn/video-refactoring` is.
+- Base branch: `jn/video-refactoring` (WIP)
+- `jn/video-refactoring` reshapes `RenderBackend` (e.g., `UploadFrame()`
+  replaces `StartFrame()`/`EndFrame()`/`PrepareFrame()`)
+- `jn/video-refactoring` checked frequently; our work adapted to its changes
+- Merge order: `jn/video-refactoring` first, then our PRs
 
 ## Workflow
 
-- Branch lives on `origin` as `vv/sdl-gpu-output` and tracks it as its
-  upstream; day-to-day work is plain commit, push and pull.
-- Rebase onto `jn/video-refactoring` only occasionally, when it has changes
-  we need or that conflict with ours. Only that push needs
-  `git push --force-with-lease`.
-- Every commit must compile on its own (project rule).
+- Branch: `vv/sdl-gpu-output` on `origin`, tracked as upstream
+- Day to day: commit, push, pull
+- Rebase onto `jn/video-refactoring`: only when `jn/video-refactoring` has
+  changes we need or changes that conflict with ours
+- Push after a rebase: `git push --force-with-lease`
+- Every commit compiles on its own (project rule)
 
 ## Settled decisions
 
 ### Output
 
-- Implemented as `SdlGpuRenderer : RenderBackend`.
-- `opengl` stays the default; `sdlgpu` is opt-in.
-- A new setting picks the GPU driver: `[sdl] gpu_driver = auto`.
-  - `auto`: Direct3D 12 on Windows, Vulkan on Linux, Metal on macOS.
-  - `direct3d12` (Windows), `vulkan` (Windows and Linux), `metal` (macOS).
-  - Each platform lists only its own values.
-- Fallback chain on initialisation failure (GPU device can't be created, or
-  a bundled shader fails to load): `sdlgpu` → `opengl` → `texture`. Each
-  fallback writes a warning to the log, naming the output that failed and the
-  one used instead.
-- Full feature parity with the OpenGL output by the end of PR 3: every
-  `RenderBackend` feature (multi-pass shaders, internal passes, post-shader
-  readback, vsync, colour space, auto shader switching) plus the key mapper.
-- The debugger keeps its own SDL GPU device.
+- Class: `SdlGpuRenderer : RenderBackend`
+- Default output: `sdlgpu`, from a PR still to be decided (see Open
+  questions)
+- `opengl`: opt-in once `sdlgpu` is the default
+- GPU driver setting: `[sdl] gpu_driver = auto`
+  - `auto`: Direct3D 12 on Windows, Vulkan on Linux, Metal on macOS
+  - `direct3d12`: Windows
+  - `vulkan`: Windows and Linux
+  - `metal`: macOS
+  - Each platform lists only its own values
+- Fallback chain: `sdlgpu` → `opengl` → `texture`
+  - Triggers: GPU device creation fails, or no shader loads, even after the
+    shader fallback
+  - Each fallback: log warning naming the failed output and the output used
+    instead
+- Parity with `opengl` by the end of PR 3:
+  - Multi-pass shaders, internal passes
+  - Post-shader readback
+  - Vsync, colour space
+  - Auto shader switching
+  - Key mapper
+- Debugger: keeps its own SDL GPU device
 
 ### Shaders
 
-- Two shader dialects:
-  - **Vulkan GLSL**: marked with `#pragma dialect vulkan`. Works on both
-    outputs.
-  - **OpenGL GLSL**: no marker (today's format). Works on the `opengl` output
-    only, loaded exactly as today; rejected on `sdlgpu` with a clear error
-    pointing to the conversion guide in the user manual.
-- A shader that fails to load on `sdlgpu` goes through the existing shader
-  fallback in `render.cpp` (`set_fallback_shader_or_exit()`), as on `opengl`
-  today: an on-screen warning, then the default shader, then `sharp`.
-- The `#version` line can't tell the dialects apart: Vulkan GLSL is valid with
-  any `#version 140` or higher and is selected by compiler mode, not version.
-- All bundled shaders are converted to Vulkan GLSL once; that is their single
-  source of truth.
-- Bundled shaders are compiled at build time (PR 1). A build step runs the
-  `shader_compiler` tool on every bundled shader and writes each target the
-  platform uses, plus the reflection data. The output files are copied into
-  the resources folder next to the `.glsl` sources. A shader that fails to
-  compile fails the build.
-- Shaders are also compiled at runtime from PR 4, so custom Vulkan GLSL
-  shaders and the reload-shader hotkey work on both outputs. Those compiled
-  shaders are cached on disk from PR 5 (see Shader cache).
-- Compile chains, the same at build time and at runtime:
-  - Vulkan (Windows and Linux): glslang → SPIR-V
-  - Metal: glslang → SPIR-V → SPIRV-Cross → MSL source, compiled at runtime
-    by SDL via the system Metal framework
-  - D3D12: glslang → SPIR-V → SPIRV-Cross → HLSL (SM 6.0) → DXC → DXIL
-  - OpenGL: glslang → SPIR-V → SPIRV-Cross → GLSL 330
-- The `opengl` output runs Vulkan GLSL shaders as their GLSL 330 output;
-  their parameters live in a uniform block, set via reflected offsets.
-  `Shader` hides which mechanism is used, so callers keep setting parameters
-  by name.
-- The `.glsl` shader files stay in `resources/shaders/` as today, and their
-  `#pragma` lines are still read when a shader is loaded.
-- Shader authors write only what Vulkan GLSL requires; `ShaderCompiler`
-  assigns descriptor sets, bindings and locations to match SDL GPU's layout.
-  Converting an OpenGL GLSL shader takes two edits:
-  1. Add `#pragma dialect vulkan`.
-  2. Move the loose non-texture `uniform`s into one uniform block, declared
-     once before `#if defined(VERTEX)` so both stages share it (any block
-     name; parameters are found by member name). glslang links both stages
-     as one program, and blocks with the same name or with shared members
-     must match exactly across stages (experiment 3).
+#### Dialects
+
+- Vulkan GLSL:
+  - Marker: `#pragma dialect vulkan`
+  - Runs on `sdlgpu` and `opengl`
+- OpenGL GLSL:
+  - Marker: none (today's format)
+  - Runs on `opengl` only, loaded as today
+  - On `sdlgpu`: rejected; the error points to the conversion guide in the
+    user manual
+- `#version` doesn't identify the dialect: Vulkan GLSL is valid with
+  `#version 140` or higher; the dialect is a compiler mode
+- Shader load failure on `sdlgpu`: the existing shader fallback in
+  `render.cpp` (`set_fallback_shader_or_exit()`), as on `opengl`: on-screen
+  warning → default shader → `sharp`
+
+#### Bundled shaders
+
+- Single source of truth: Vulkan GLSL
+- PR 1: the OpenGL GLSL files in `resources/shaders/` replaced by Vulkan GLSL
+  versions (same names, same `.glsl` extension)
+- From PR 1: `resources/shaders/` contains only Vulkan GLSL sources; every
+  other format generated from the Vulkan GLSL sources
+
+#### Compilation by PR
+
+- PRs 1–3:
+  - Compiled files (each target + reflection data) generated by hand with
+    `shader_compiler`
+  - Compiled files checked in next to the `.glsl` sources
+- PRs 2–3: custom shaders on `sdlgpu` not supported yet; a custom shader
+  goes through the shader fallback
+- PR 4:
+  - All shaders, bundled and custom, compiled at runtime on load, on both
+    outputs
+  - Custom Vulkan GLSL shaders and the reload-shader hotkey work on both
+    outputs
+  - Checked-in compiled files and `shader_compiler` removed
+- PR 5: compiled shaders cached on disk (see Shader cache)
+
+#### Compile chains
+
+Same in `shader_compiler` and at runtime:
+
+- Vulkan (Windows and Linux): glslang → SPIR-V
+- Metal: glslang → SPIR-V → SPIRV-Cross → MSL source; SDL compiles the MSL at
+  runtime via the system Metal framework
+- D3D12: glslang → SPIR-V → SPIRV-Cross → HLSL (SM 6.0) → DXC → DXIL
+- OpenGL: glslang → SPIR-V → SPIRV-Cross → GLSL 330
+
+#### Parameters and resources
+
 - One uniform block per shader, shared by both stages; both stages get the
-  same bytes.
+  same bytes
+- Vulkan GLSL shaders on `opengl`: the GLSL 330 output runs; parameters set
+  via reflected uniform block offsets
+- `Shader` hides the mechanism; callers set parameters by name
+- `#pragma` lines in `.glsl` sources: read on load, as today
+- Descriptor sets, bindings, locations: assigned by `ShaderCompiler` to match
+  SDL GPU's layout; shader authors write only what Vulkan GLSL requires
+
+#### Converting an OpenGL GLSL shader
+
+1. Add `#pragma dialect vulkan`
+2. Move the loose non-texture `uniform`s into one uniform block:
+   - Declared once, before `#if defined(VERTEX)`, shared by both stages
+   - Any block name; parameters found by member name
+   - Reason: glslang links both stages as one program; blocks with the same
+     name or with shared members must match exactly across stages
+     (experiment 3)
 
 ### Shader cache (PR 5)
 
-- Covers shaders compiled at runtime (custom shaders and reloads). Bundled
-  shaders are already compiled at build time.
-- Lives in `<config dir>/cache/shaders/` (`get_config_dir()`), one file per
-  shader and target.
-- Each entry holds the shader source, the versions of glslang, SPIRV-Cross,
-  DXC and `ShaderCompiler`, the compiled code for both stages, and the
-  reflection data.
-- All these versions are known at build time (DXC is the version we include
-  with DOSBox Staging), so a cache hit doesn't need to load `dxcompiler.dll`.
-- An entry is used only if its stored source and versions exactly match the
-  current ones. Otherwise the shader is compiled and the entry overwritten.
-  A damaged or unreadable entry counts as missing.
-- Covers our compile steps (glslang, SPIRV-Cross, DXC). The GPU driver's own
-  compile step is cached by the driver.
+- Covers: every shader compiled at runtime, bundled and custom
+- Covers our compile steps: glslang, SPIRV-Cross, DXC
+- The GPU driver's compile step: cached by the driver
+- Location: `<config dir>/cache/shaders/` (`get_config_dir()`)
+- One file per shader and target
+- Key: SHA-256 of shader source + target + versions of glslang, SPIRV-Cross,
+  DXC and `ShaderCompiler`
+- All versions known at build time (DXC: the version included with DOSBox
+  Staging); a cache hit doesn't load `dxcompiler.dll`
+- Key mismatch: shader compiled, entry overwritten
+- Damaged or unreadable entry: treated as missing
 
 ### Dependencies
 
-- glslang and SPIRV-Cross are build tools on all platforms from PR 1, and
-  are linked into the app from PR 4. Linux packagers can use the system
-  packages.
-- Link only the SPIRV-Cross modules each platform needs: `glsl` everywhere
-  (OpenGL output), plus `hlsl` on Windows and `msl` on macOS. HLSL and MSL
-  build on top of GLSL, so GLSL comes at no extra cost there.
-- DXC (`directx-dxc` vcpkg port) is a build tool on Windows from PR 1. From
-  PR 4, DOSBox Staging comes with DXC's `dxcompiler.dll` (LLVM/NCSA
-  licence). GPUs without Shader Model 6.0 fall back to `opengl`.
-- SDL3 gets its `vulkan` feature on Windows too.
-- PRs 1–3 add only the compiled bundled shader files to the release. From
-  PR 4, measured size added to the executable (all built with MSVC x64
-  Release, static CRT, Dec 2026; GCC and Clang builds on Linux and macOS will
-  differ somewhat):
+#### glslang and SPIRV-Cross
 
-  | Platform | What                                 | Size added               |
-  |----------|--------------------------------------|--------------------------|
-  | Linux    | glslang + SPIRV-Cross GLSL           | +3.2 MB                  |
-  | Windows  | glslang + SPIRV-Cross GLSL, HLSL     | +3.5 MB                  |
-  | Windows  | `dxcompiler.dll` (separate file)     | +18.0 MB (8.0 MB zipped) |
-  | macOS    | glslang + SPIRV-Cross GLSL, MSL      | +4.0 MB                  |
+- Source: vcpkg
+- Linking: static, all platforms
+- PRs 1–3: linked by `shader_compiler` only
+- From PR 4: linked by the DOSBox Staging executable
+- SPIRV-Cross modules:
+  - All platforms: `glsl` (`opengl` output)
+  - Windows: `hlsl` (Direct3D 12)
+  - macOS: `msl` (Metal)
+  - `hlsl` and `msl` include `glsl`
+
+#### DXC (Windows only)
+
+- Source: `directx-dxc` vcpkg port (Microsoft's prebuilt release)
+- PRs 1–3: used by `shader_compiler` only
+- From PR 4: `dxcompiler.dll` in the Windows release package
+- Licence: LLVM/NCSA
+- Target: Shader Model 6.0
+- GPUs without Shader Model 6.0: `sdlgpu` falls back to `opengl`
+
+#### SDL3
+
+- `vulkan` vcpkg feature on Windows (for `gpu_driver = vulkan`)
+
+#### Size added to the release
+
+- PRs 1–3: the checked-in compiled shader files
+- From PR 4: see table (MSVC x64 Release, static CRT, Dec 2026; GCC and
+  Clang sizes differ somewhat)
+
+| Platform | What                                 | Size added               |
+|----------|--------------------------------------|--------------------------|
+| Linux    | glslang + SPIRV-Cross `glsl`         | +3.2 MB                  |
+| Windows  | glslang + SPIRV-Cross `glsl`, `hlsl` | +3.5 MB                  |
+| Windows  | `dxcompiler.dll` (separate file)     | +18.0 MB (8.0 MB zipped) |
+| macOS    | glslang + SPIRV-Cross `glsl`, `msl`  | +4.0 MB                  |
 
 ### Code structure
 
-- `ShaderCompiler` (new, `src/gui/render/`): pure module, no OpenGL or SDL.
-  Input: Vulkan GLSL source + stage + target (SPIR-V, MSL, HLSL→DXIL,
-  GLSL 330). Output: compiled code + reflection (parameter name → offset and
-  type, uniform block size, sampler bindings/counts).
-- `shader_compiler` (new CMake target): a small command-line tool built from
-  `ShaderCompiler`, run during the build on the bundled shaders. From PR 4
-  the app links the same `ShaderCompiler`, so both paths share one compiler.
-- `ShaderPipeline` is split into an API-neutral pass plan (pass order, output
-  sizes, input wiring, parameter values) and a thin per-renderer executor.
-- Done on this branch; conflicts with `jn/video-refactoring` (which reshapes
-  `shader_pipeline.*` and `opengl_renderer.cpp`) are absorbed at each rebase.
+#### `ShaderCompiler`
+
+- New, in `src/gui/render/`
+- Pure module: no OpenGL, no SDL
+- Input: Vulkan GLSL source, stage, target (SPIR-V, MSL, HLSL→DXIL,
+  GLSL 330)
+- Output: compiled code, reflection (parameter name → offset and type,
+  uniform block size, sampler bindings and counts)
+
+#### `shader_compiler`
+
+- New CMake target, not built by default
+- Command-line tool built from `ShaderCompiler`
+- Run by hand to regenerate the checked-in compiled shaders
+- Runs on Windows: the only platform with every compiler the targets need
+  (DXC included)
+- Removed in PR 4; the DOSBox Staging executable links `ShaderCompiler`
+  instead
+
+#### `ShaderPipeline`
+
+- Split into two parts:
+  - Pass list: the shader passes for a frame, shared by both outputs
+  - Renderer code: draws the pass list, one function per output
+- Each pass in the pass list: shader, output size, input textures, parameter
+  values
+- Pass list: a struct, built by one function
+- No extra classes or layers
+- Design written in `docs/render-pipeline.md`; reviewed before the code
+- Conflicts with `jn/video-refactoring` (which reshapes `shader_pipeline.*`
+  and `opengl_renderer.cpp`): resolved at each rebase
 
 ### Key mapper
 
-- Under `sdlgpu`, the mapper keeps its current drawing code, on an SDL
-  renderer created with `SDL_CreateGPURenderer(our_device, window)` (SDL
-  3.4+) on the window our device already claimed (experiment 1).
-- Opening the mapper: `SDL_WaitForGPUIdle()`, then create the renderer.
-  Closing it: `SDL_DestroyRenderer()`; the window stays claimed by our device.
-- Creating the renderer changes our device's swapchain settings (SDR,
-  vsync, one frame in flight), and destroying it doesn't restore them. After
-  closing the mapper, re-apply ours with `SDL_SetGPUSwapchainParameters()`
-  and `SDL_SetGPUAllowedFramesInFlight()`.
+- Drawing code: unchanged
+- Under `sdlgpu`: an SDL renderer from
+  `SDL_CreateGPURenderer(our_device, window)` (SDL 3.4+), on the window our
+  device already claimed (experiment 1)
+- Opening the mapper: `SDL_WaitForGPUIdle()`, then create the SDL renderer
+- Closing the mapper: `SDL_DestroyRenderer()`; the window stays claimed by
+  our device
+- Creating the SDL renderer changes our device's swapchain settings (SDR,
+  vsync, one frame in flight); destroying the SDL renderer doesn't restore
+  our settings
+- After closing the mapper: re-apply our settings with
+  `SDL_SetGPUSwapchainParameters()` and `SDL_SetGPUAllowedFramesInFlight()`
 
 ### Documentation
 
-- This plan, kept in `docs/` and updated as the work goes on. Its step
-  checklist matches the one in the draft PR's description.
-- Design docs in `docs/`, in the style of `docs/fpu-80bit.md` (#5155). PR 1
-  writes them for the code as it is then; every later PR updates them along
-  with its code:
-  - `docs/render-pipeline.md`: how a frame goes from the emulated video card
-    to the screen on each output: `RenderBackend`, the shader passes and the
-    fallback chain, with Mermaid diagrams.
-  - `docs/shader-compilation.md`: the two dialects, the compile chains at
-    build time and at runtime, the shared uniform block and reflection, and
-    the shader cache.
-- User manual: `output = sdlgpu` and `gpu_driver` (PR 3), and the shader
-  conversion guide (PR 4).
+- This plan: in `docs/`, updated as the work goes on; the step checklist
+  matches the draft PR's description
+- Design docs in `docs/`, in the style of `docs/fpu-80bit.md` (#5155):
+  - Written in PR 1 for the code at that point; updated by every later PR
+    along with the code
+  - `docs/render-pipeline.md`: the frame path from the emulated video card to
+    the screen on each output; `RenderBackend`, shader passes, fallback
+    chain; Mermaid diagrams
+  - `docs/shader-compilation.md`: dialects, compile chains (tool, then
+    runtime), shared uniform block, reflection, shader cache
+- User manual and design docs: updated in the same PR as the config option
+  or feature they describe
+- User manual:
+  - PR 2: `output = sdlgpu`, `gpu_driver`
+  - PR 4: shader conversion guide
 
 ### Testing
 
-- The build compiles every bundled shader for every target the platform uses
-  (DXC included on Windows), so CI fails on any shader that doesn't compile.
-- macOS CI: a unit test has the Metal framework compile the generated MSL of
-  every bundled shader, with no drawing, on the runner's virtual GPU
-  (experiment 2). MSL is the only target compiled to its final form at
-  runtime.
-- PR 4: unit tests for the runtime compiler, including a broken shader and an
-  OpenGL GLSL shader on `sdlgpu` failing with the expected errors.
-- Testing by hand whenever shaders change: converted shaders must look
-  identical on `opengl` (screenshot comparison before/after). Allow a
-  difference of 1 per colour channel: on the macOS CI software renderer a few
-  pixels of `crt-hyllian` came out 1 level off (experiment 3); NVIDIA and
-  Mesa matched exactly.
-- Testing by hand on real GPUs before each upstream PR, on whatever hardware
-  the team has, and asking for testers in the PR for the rest:
+- PRs 1–3: `shader_compiler` fails on a bundled shader that doesn't compile;
+  a broken shader can't be checked in
+- PR 4, unit tests for the runtime compiler:
+  - Every bundled shader compiles for every target the platform uses
+  - Broken shader: expected error
+  - OpenGL GLSL shader on `sdlgpu`: expected error
+- By hand, whenever shaders change: converted shaders look the same on
+  `opengl` as before, checked by eye
+- By hand on real GPUs, before each upstream PR; testers asked for in the PR
+  for hardware the team lacks:
   - Windows: NVIDIA (RTX 5080 available), AMD, Intel; Direct3D 12 and Vulkan
   - Linux: Mesa (AMD, Intel), NVIDIA (RTX 5080 on Arch available)
-  - macOS: Apple silicon (M3 MacBook Pro available); Intel Mac if someone on
-    the team has one
+  - macOS: Apple silicon (M3 MacBook Pro available; John helps); Intel Mac if
+    someone on the team has one
 
-### Implementation notes (defaults, no decision needed)
+### Implementation notes
 
-- The build-time `shader_compiler` on Windows loads `dxcompiler.dll` from the
-  `directx-dxc` port.
-- When the build cross-compiles (the macOS x86_64 job runs on arm64), the
-  tool is built for the target and runs under Rosetta.
-- From PR 4, load DXC with `LoadLibrary` the first time a shader is compiled
-  at runtime for D3D12, so other users never load it. If the DLL is missing
-  or broken, that shader fails to load and goes through the shader fallback.
-- From PR 4, Windows packaging (zip and installer) must include
-  `dxcompiler.dll` and exclude `dxil.dll`.
-- macOS deployment target is 12.0: set SPIRV-Cross's MSL version to match.
-- macOS OpenGL stops at 4.1, so `GL_ARB_shading_language_420pack` is missing
-  there. Turn off SPIRV-Cross's 420pack option for the GLSL 330 output on all
-  platforms (with it on, SPIRV-Cross still writes `binding` qualifiers and
-  macOS fails to compile them). The OpenGL renderer binds samplers and the
-  uniform block by name.
-- Size the OpenGL uniform buffer from `GL_UNIFORM_BLOCK_DATA_SIZE`, or the
-  reflected size rounded up to 16 bytes: std140 padding made `crt-hyllian`'s
-  68-byte block 80 bytes. The reflected member offsets matched GL's.
-- Vertex outputs and fragment inputs must get matching locations: compile
-  both stages in one glslang program and call
-  `mapIO(program.getGlslIoResolver(EShLangVertex), GetGlslIoMapper())`, so
-  they are matched by name. Plain `mapIO()` matches them by declaration
-  order.
-- Assign SDL GPU's descriptor sets by patching the set and binding words in
-  the SPIR-V after glslang generates it (positions from SPIRV-Cross's
-  `get_binary_offset_for_decoration()`; about 0.2 ms). glslang has no option
-  for a per-resource-type set.
-- `ShaderPragmaParser` needs a `dialect` case; today `#pragma dialect vulkan`
-  makes it fail. glslang ignores our custom `#pragma` lines.
-- Runtime compile cost (PR 4) for `crt-hyllian` (glslang + SPIRV-Cross, both
-  stages, experiment 3): about 20–50 ms cold and under 10 ms warm on every
-  platform. On Windows, loading DXC took about 0.1 s and DXC adds about
-  30 ms per shader on every compile, which the shader cache removes.
-- On macOS the first Metal compile of a shader took about 1.2 s on the CI
-  virtual GPU. macOS keeps compiled shaders on disk, across runs, restarts
-  and rebuilds of the program (measured on an M3 MacBook Pro: 0.0 ms after a
-  restart), so only the first run with a new shader pays it.
-- From PR 4, add glslang (BSD/MIT/Apache-2.0) and SPIRV-Cross (Apache-2.0) to
-  `LICENSE`. `licenses/` has no `Apache-2.0.txt` yet, even though `glad` uses
-  it, so add one. Apache-2.0 is not new to the project, and `mverb` (GPL-3.0)
-  already makes the binaries effectively GPLv3.
-- From PR 4, add `dxcompiler.dll` to the "Bundled Binaries Licenses" section
-  of `LICENSE` (Windows only, with a link to the source). Its licence is
-  University of Illinois/NCSA: permissive, BSD-like and GPL-compatible. Its
-  only condition is that its copyright notice and disclaimer come with the
-  DLL. (The licence table in DXC's release notes assigns LICENSE-LLVM to
-  every file except `d3d12shader.h`, which is MIT.)
-  - Add DXC's own `LICENSE.TXT` and `ThirdPartyNotices.txt` under
-    `licenses/` (their exact text is required) and list them in the licence
-    bundle in `CMakeLists.txt`.
-  - `ThirdPartyNotices.txt` covers LLVM, Clang, OpenBSD regex and the
-    `lib\Headers` files (MIT). The DLL also links SPIRV-Tools (Apache-2.0)
-    and DirectX-Headers (MIT) from DXC's submodules. All are permissive.
-- From the `directx-dxc` port, use only the include directory: its
+#### DXC
+
+- `shader_compiler`: loads `dxcompiler.dll` from the `directx-dxc` port
+- `directx-dxc` port: include directory only; the port's
   `Microsoft::DirectXShaderCompiler` CMake target depends on
-  `Microsoft::DXIL`, which would add `dxil.dll` to the runtime files.
+  `Microsoft::DXIL`, which adds `dxil.dll` to the runtime files
+- From PR 4:
+  - Windows release package (zip and installer): `dxcompiler.dll` next to the
+    executable; no `dxil.dll`
+  - `dxcompiler.dll` loaded with `LoadLibrary` on the first D3D12 shader
+    compile; never loaded on Vulkan or OpenGL, or when the shader cache has
+    every shader
+  - `dxcompiler.dll` load failure (e.g., a damaged install): the shader goes
+    through the shader fallback; if no shader loads, `sdlgpu` falls back to
+    `opengl`
+
+#### glslang and SPIRV-Cross
+
+- MSL version: matches the macOS deployment target, 12.0
+- GLSL 330 output: SPIRV-Cross's 420pack option off on all platforms
+  - macOS OpenGL stops at 4.1: no `GL_ARB_shading_language_420pack`
+  - With 420pack on, SPIRV-Cross writes `binding` qualifiers; macOS fails to
+    compile `binding` qualifiers
+  - The OpenGL renderer binds samplers and the uniform block by name
+- OpenGL uniform buffer size: `GL_UNIFORM_BLOCK_DATA_SIZE`, or the reflected
+  size rounded up to 16 bytes
+  - std140 padding: `crt-hyllian`'s 68-byte block is 80 bytes in GL
+  - Reflected member offsets match GL's
+- Vertex output and fragment input locations: both stages in one glslang
+  program, then
+  `mapIO(program.getGlslIoResolver(EShLangVertex), GetGlslIoMapper())`
+  (matches by name); plain `mapIO()` matches by declaration order
+- Descriptor sets: set and binding words patched in the SPIR-V after glslang
+  (positions from SPIRV-Cross's `get_binary_offset_for_decoration()`; about
+  0.2 ms); glslang has no per-resource-type set option
+- `ShaderPragmaParser`: needs a `dialect` case; `#pragma dialect vulkan` fails
+  today; glslang ignores our custom `#pragma` lines
+
+#### Compile times
+
+- `crt-hyllian`, glslang + SPIRV-Cross, both stages (experiment 3): 20–50 ms
+  cold, under 10 ms warm, every platform
+- Windows: loading DXC about 0.1 s; DXC about 30 ms per shader per compile
+  (removed by the shader cache)
+- macOS: first Metal compile of a shader about 1.2 s on the CI virtual GPU
+- macOS keeps compiled Metal shaders on disk across runs, restarts and
+  rebuilds (M3 MacBook Pro: 0.0 ms after a restart); only the first run with
+  a new shader pays the Metal compile
+
+#### Licences (from PR 4)
+
+- `LICENSE`: add glslang (BSD/MIT/Apache-2.0) and SPIRV-Cross (Apache-2.0)
+- `licenses/Apache-2.0.txt`: add (missing, although `glad` already uses
+  Apache-2.0)
+- Apache-2.0: not new to the project; `mverb` (GPL-3.0) already makes the
+  binaries effectively GPLv3
+- `LICENSE`, "Bundled Binaries Licenses" section: add `dxcompiler.dll`
+  (Windows only, with a link to the source)
+- `dxcompiler.dll` licence: University of Illinois/NCSA; permissive,
+  BSD-like, GPL-compatible
+  - Only condition: the copyright notice and disclaimer come with the DLL
+  - DXC release notes licence table: LICENSE-LLVM for every file except
+    `d3d12shader.h` (MIT)
+- `licenses/`: add DXC's `LICENSE.TXT` and `ThirdPartyNotices.txt` (exact
+  text required); list both in the licence bundle in `CMakeLists.txt`
+- `ThirdPartyNotices.txt` covers: LLVM, Clang, OpenBSD regex, `lib\Headers`
+  files (MIT)
+- `dxcompiler.dll` also links SPIRV-Tools (Apache-2.0) and DirectX-Headers
+  (MIT) from DXC's submodules
+- All of these licences: permissive
 
 ## Experiments (throwaway code, before step 1)
 
-1. Done (Dec 2026): `SDL_CreateGPURenderer()` works on a window our GPU
-   device has already claimed, on D3D12, Vulkan and Metal (see Key mapper).
-   - SDL counts claims per device, so the renderer sharing our device can
-     claim the window again, and destroying it leaves our claim in place.
-   - Passed locally on an RTX 5080 (D3D12 and Vulkan), and on CI on WARP,
-     lavapipe (Xvfb) and the macOS runner's virtual GPU: the mapper's
-     rects and debug text read back correctly, and our own frames drew
-     correctly after the mapper closed.
-2. Done (Dec 2026): the `macos-26` runner has a usable Metal device, natively
-   and under Rosetta.
-   - One device, "Apple Paravirtual device" (Mac2; no Apple7/Apple8 families,
-     which only gate texture formats we don't use).
-   - MSL 2.4 compiles (vertex + fragment with texture, sampler and uniform
-     buffer), a broken shader is rejected, the pipeline builds, and an
-     offscreen draw reads back with every pixel correct, on arm64 and x86_64.
-   - The first MSL compile in a fresh process took 0.6 s; the Metal framework
-     caches compiled MSL, so repeats took 0.1 ms.
-3. Done (Dec 2026): `crt-hyllian` converted to Vulkan GLSL compiles to
-   SPIR-V, GLSL 330, HLSL 6.0 → DXIL and MSL 2.4 on every platform, and the
-   native compilers accept it (DXC with `dxcompiler.dll` alone; Metal on
-   the macOS runner).
-   - On `opengl` the GLSL 330 output renders the same as the original:
-     identical on an RTX 5080 and on Mesa llvmpipe, and within 1 level in
-     6 pixels on the macOS software renderer.
-   - Findings are recorded in Shaders (the shared uniform block) and in
-     Implementation notes (420pack, uniform buffer size, `mapIO`, set
-     patching, the pragma parser and compile times).
-4. Done (Dec 2026): D3D12 accepts DXIL from `dxcompiler.dll` alone.
-   - DXC 1.9 with no `dxil.dll` present, compiling `vs_6_0`/`ps_6_0`: the
-     container hash is filled in and `dxil.dll` is never loaded.
-   - `CreateGraphicsPipelineState` succeeds on an RTX 5080 and on WARP
-     (Windows 11 24H2). Unvalidated DXIL (`-Vd`, zero hash) fails with
-     `E_INVALIDARG` on both, so the signature is checked and we pass it.
+1. Done (Dec 2026): `SDL_CreateGPURenderer()` on a window our GPU device
+   already claimed
+   - Works on D3D12, Vulkan and Metal (see Key mapper)
+   - SDL counts claims per device: the SDL renderer sharing our device
+     claims the window again; destroying the SDL renderer leaves our claim
+   - Passed: RTX 5080 locally (D3D12, Vulkan); CI on WARP, lavapipe (Xvfb)
+     and the macOS runner's virtual GPU
+   - Checked: the mapper's rects and debug text read back correctly; our
+     frames draw correctly after the mapper closes
+2. Done (Dec 2026): Metal on the `macos-26` runner
+   - Usable natively and under Rosetta
+   - One device: "Apple Paravirtual device" (Mac2; no Apple7/Apple8
+     families, which only gate texture formats we don't use)
+   - MSL 2.4 compiles (vertex + fragment, texture, sampler, uniform buffer);
+     broken shader rejected; pipeline builds; offscreen draw reads back with
+     every pixel correct; arm64 and x86_64
+   - First MSL compile in a fresh process: 0.6 s; repeats: 0.1 ms (Metal
+     framework cache)
+3. Done (Dec 2026): `crt-hyllian` converted to Vulkan GLSL
+   - Compiles to SPIR-V, GLSL 330, HLSL 6.0 → DXIL and MSL 2.4 on every
+     platform
+   - Native compilers accept the output (DXC with `dxcompiler.dll` alone;
+     Metal on the macOS runner)
+   - GLSL 330 output on `opengl` vs the original: identical on RTX 5080 and
+     Mesa llvmpipe; within 1 level in 6 pixels on the macOS software renderer
+   - Findings: in Shaders (shared uniform block) and Implementation notes
+     (420pack, uniform buffer size, `mapIO`, set patching, pragma parser,
+     compile times)
+4. Done (Dec 2026): D3D12 accepts DXIL from `dxcompiler.dll` alone
+   - DXC 1.9, no `dxil.dll`, `vs_6_0`/`ps_6_0`: container hash filled in;
+     `dxil.dll` never loaded
+   - `CreateGraphicsPipelineState` succeeds: RTX 5080 and WARP (Windows 11
+     24H2)
+   - Unvalidated DXIL (`-Vd`, zero hash): `E_INVALIDARG` on both; the
+     signature is checked, and our DXIL passes
    - Same result on the `windows-2022` (Server 2022, build 20348) and
-     `windows-2025-vs2026` (Server 2025, build 26100) runners, on WARP.
-     There SDL also created a D3D12 device with no window, built a pipeline
-     from our DXIL and drew into an offscreen texture with correct pixels.
-     `dxil.dll` was never loaded.
-   - WARP on Server 2022 goes up to Shader Model 6.2; we compile for 6.0.
-   - On Server 2022 SDL warns that `UnrestrictedBufferTextureCopyPitch` is
-     unsupported (older D3D12 runtimes, as on Windows 10). The offscreen
-     readback still worked; frame upload on such runtimes gets checked by
-     hand.
+     `windows-2025-vs2026` (Server 2025, build 26100) runners, on WARP
+   - Also on those runners: SDL D3D12 device with no window, pipeline from our
+     DXIL, offscreen draw with correct pixels; `dxil.dll` never loaded
+   - WARP on Server 2022: up to Shader Model 6.2; we compile for 6.0
+   - Server 2022: SDL warns `UnrestrictedBufferTextureCopyPitch` unsupported
+     (older D3D12 runtimes, as on Windows 10); offscreen readback worked;
+     frame upload on such runtimes checked by hand
 
 ## Steps
 
-Every commit compiles and the app works at every step. All PRs wait for
-`jn/video-refactoring` to be merged. Keep this list in sync with the
-progress list in the draft PR's description.
+- Every commit compiles; the app works at every step
+- All PRs wait for `jn/video-refactoring` to be merged
+- This list matches the progress list in the draft PR's description
 
-### PR 1: bundled shaders in Vulkan GLSL, compiled at build time
+### PR 1: bundled shaders in Vulkan GLSL, compiled ahead of time
 
-No change users should see.
+No user-visible change.
 
-- [ ] 1. `ShaderCompiler` and the `shader_compiler` build tool; glslang,
-      SPIRV-Cross and DXC as build dependencies; macOS CI check of the MSL
+- [ ] 1. `ShaderCompiler` and the `shader_compiler` tool; glslang,
+      SPIRV-Cross and DXC from vcpkg
 - [ ] 2. `opengl` runs Vulkan GLSL shaders from their compiled GLSL 330; one
-      bundled shader converted to prove it
-- [ ] 3. Convert the remaining bundled shaders (screenshot checks by hand)
+      bundled shader converted first
+- [ ] 3. Convert the remaining bundled shaders (checked by eye)
 - [ ] 4. Design docs: render pipeline and shader compilation
 
 ### PR 2: the `sdlgpu` output
@@ -328,18 +408,20 @@ No change users should see.
 - [ ] 5. `SdlGpuRenderer` basics: device, swapchain, frame upload, single
       pass, `output = sdlgpu`, fallback chain
 - [ ] 6. `gpu_driver` setting; Vulkan on Windows
+- [ ] 7. User manual: `output = sdlgpu`, `gpu_driver`
 
 ### PR 3: `sdlgpu` at parity with `opengl`
 
-- [ ] 7. Multi-pass and internal passes, presets, auto shader switching
-- [ ] 8. Post-shader readback (screenshots), vsync, colour space
-- [ ] 9. Key mapper
-- [ ] 10. User manual: `output = sdlgpu`, `gpu_driver`
+- [ ] 8. Multi-pass and internal passes, presets, auto shader switching
+- [ ] 9. Post-shader readback (screenshots), vsync, colour space
+- [ ] 10. Key mapper
 
 ### PR 4: shaders compiled at runtime
 
-- [ ] 11. `ShaderCompiler` linked into the app: custom Vulkan GLSL shaders and
-      shader reload on both outputs; `dxcompiler.dll` and licences
+- [ ] 11. `ShaderCompiler` linked into the app: all shaders compiled at
+      runtime, custom Vulkan GLSL shaders and shader reload on both outputs;
+      checked-in compiled shaders and `shader_compiler` removed;
+      `dxcompiler.dll` and licences
 - [ ] 12. Unit tests for the runtime compiler
 - [ ] 13. User manual: shader conversion guide
 
@@ -349,4 +431,12 @@ No change users should see.
 
 ## Open questions
 
-None.
+- When does `sdlgpu` become the default output?
+  - Not before full feature parity with `opengl`: end of PR 3, or of the
+    merged PR 2 + 3 (see next question)
+  - Possibly only after runtime compilation (PR 4), so custom shaders work
+    on `sdlgpu`
+- Merge PR 2 and PR 3 into one PR?
+  - PR 2 alone: `sdlgpu` with single-pass shaders only; no multi-pass
+    shaders, screenshots or key mapper
+  - One PR: bigger to review, but `main` never gets a half-done output
