@@ -125,8 +125,8 @@ void FPU_SelectBackend(const bool accurate);
 bool FPU_IsAccurate();
 #endif
 
-#define TOP fpu.top
-#define STV(i)  ( (fpu.top+ (i) ) & 7 )
+#define TOP    fpu.top
+#define STV(i) ((fpu.top + (i)) & 7)
 
 uint16_t FPU_GetTag();
 void FPU_FLDCW(PhysPt addr);

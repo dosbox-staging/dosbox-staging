@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The DOSBox Staging Team
+// SPDX-FileCopyrightText: 2026-2026 The DOSBox Staging Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "dosbox.h"
 
@@ -20,6 +20,7 @@ protected:
 		fpu_operations.FPU_FINIT();
 	}
 };
+
 TEST_F(FpuBackendConfig, FastIsTheStartupDefault)
 {
 	auto section  = get_section("cpu");
@@ -31,6 +32,7 @@ TEST_F(FpuBackendConfig, FastIsTheStartupDefault)
 	FPU_Init();
 	EXPECT_FALSE(FPU_IsAccurate());
 }
+
 TEST_F(FpuBackendConfig, QueuedChangeDoesNotSwitchTheRunningBackend)
 {
 	auto section = get_section("cpu");
@@ -43,6 +45,7 @@ TEST_F(FpuBackendConfig, QueuedChangeDoesNotSwitchTheRunningBackend)
 	EXPECT_FALSE(FPU_IsAccurate());
 	EXPECT_EQ(fpu_operations.FPU_FADD, previous_add);
 }
+
 TEST_F(FpuBackendConfig, CpuSettingUpdatesPreserveTheSelectedBackend)
 {
 	auto section = get_section("cpu");
@@ -57,6 +60,7 @@ TEST_F(FpuBackendConfig, CpuSettingUpdatesPreserveTheSelectedBackend)
 }
 
 using BackendAndCore = std::tuple<std::string, CpuConfig>;
+
 class FpuBackendProgram : public DOSBoxTestFixture,
                           public testing::WithParamInterface<BackendAndCore> {
 protected:
@@ -77,6 +81,7 @@ protected:
 		CPU_SetSegGeneral(SegNames::ds, 0);
 		reg_eip = 0x100;
 	}
+
 	void TearDown() override
 	{
 		cpu.code.big = old_big;
@@ -86,10 +91,12 @@ protected:
 		FPU_SelectBackend(false);
 		fpu_operations.FPU_FINIT();
 	}
+
 	bool old_big    = false;
 	uint16_t old_cs = 0;
 	uint16_t old_ds = 0;
 };
+
 TEST_P(FpuBackendProgram, ExecutesTheConfiguredPrecision)
 {
 	// Add one to 2^53. The fast backend rounds back to 2^53; the accurate
@@ -124,6 +131,7 @@ TEST_P(FpuBackendProgram, ExecutesTheConfiguredPrecision)
 	core.runner();
 	EXPECT_EQ(mem_readq(0x9010), input + (backend == "accurate"));
 }
+
 INSTANTIATE_TEST_SUITE_P(PortableFpu, FpuBackendProgram,
                          testing::Combine(testing::Values(std::string("fast"),
                                                           std::string("accurate")),

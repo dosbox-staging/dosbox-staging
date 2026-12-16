@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2002-2021 The DOSBox Team
-// SPDX-FileCopyrightText: 2026 The DOSBox Staging Team
+// SPDX-FileCopyrightText: 2026-2026 The DOSBox Staging Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef DOSBOX_FPU_H
@@ -155,11 +155,14 @@ static void FPU_FINIT()
 	fpu_discard_push  = false;
 	fpu_prepared_push = false;
 }
+
 static void FPU_FCLEX()
 {
 	fpu.sw &= 0x7f00;
 }
+
 static void FPU_FNOP() {}
+
 static void FPU_PREP_PUSH()
 {
 	fpu_discard_push  = false;
@@ -180,11 +183,13 @@ static void FPU_PREP_PUSH()
 	fpu_prepared_push = true;
 	fpu.tags[TOP]     = TAG_Valid;
 }
+
 static void FPU_PUSH(FPU_Float a)
 {
 	FPU_PREP_PUSH();
 	FPU_put(TOP, a);
 }
+
 static void FPU_FPOP()
 {
 	if ((fpu.sw & ~fpu.cw & 0x1f) && !fpu_instruction_committed) {
@@ -204,16 +209,19 @@ static FPU_Float FPU_FLD80(PhysPt addr)
 {
 	return x87::raw(mem_readw(addr + 8), mem_readq(addr));
 }
+
 static void FPU_ST80(PhysPt addr, uint32_t reg)
 {
 	const auto a = fpu.regs[reg].value;
 	mem_writeq(addr, a.signif);
 	mem_writew(addr + 8, a.signExp);
 }
+
 static void FPU_FLD_F80(PhysPt addr)
 {
 	FPU_put(TOP, FPU_FLD80(addr));
 }
+
 static void FPU_FLD_F32(PhysPt addr, Bitu reg)
 {
 	FPU_begin();
@@ -223,6 +231,7 @@ static void FPU_FLD_F32(PhysPt addr, Bitu reg)
 	}
 	FPU_result(reg, f32_to_extF80(a));
 }
+
 static void FPU_FLD_F64(PhysPt addr, Bitu reg)
 {
 	FPU_begin();
@@ -233,30 +242,37 @@ static void FPU_FLD_F64(PhysPt addr, Bitu reg)
 	}
 	FPU_result(reg, f64_to_extF80(a));
 }
+
 static void FPU_FLD_I16(PhysPt addr, Bitu reg)
 {
 	FPU_put(reg, i32_to_extF80(static_cast<int16_t>(mem_readw(addr))));
 }
+
 static void FPU_FLD_I32(PhysPt addr, Bitu reg)
 {
 	FPU_put(reg, i32_to_extF80(static_cast<int32_t>(mem_readd(addr))));
 }
+
 static void FPU_FLD_I64(PhysPt addr, Bitu reg)
 {
 	FPU_put(reg, i64_to_extF80(std::bit_cast<int64_t>(mem_readq(addr))));
 }
+
 static void FPU_FLD_F32_EA(PhysPt addr)
 {
 	FPU_FLD_F32(addr, 8);
 }
+
 static void FPU_FLD_F64_EA(PhysPt addr)
 {
 	FPU_FLD_F64(addr, 8);
 }
+
 static void FPU_FLD_I16_EA(PhysPt addr)
 {
 	FPU_FLD_I16(addr, 8);
 }
+
 static void FPU_FLD_I32_EA(PhysPt addr)
 {
 	FPU_FLD_I32(addr, 8);
@@ -280,6 +296,7 @@ static void FPU_FST_F32(PhysPt addr)
 		mem_writed(addr, a.v);
 	}
 }
+
 static void FPU_FST_F64(PhysPt addr)
 {
 	FPU_begin();
@@ -299,6 +316,7 @@ static void FPU_FST_F64(PhysPt addr)
 		mem_writeq(addr, a.v);
 	}
 }
+
 static void FPU_FST_F80(PhysPt addr)
 {
 	FPU_begin();
@@ -311,6 +329,7 @@ static void FPU_FST_F80(PhysPt addr)
 		FPU_ST80(addr, TOP);
 	}
 }
+
 static int64_t FPU_integer(int width)
 {
 	const auto a         = FPU_operand(TOP);
@@ -332,6 +351,7 @@ static int64_t FPU_integer(int width)
 	}
 	return out;
 }
+
 static void FPU_FST_I16(PhysPt addr)
 {
 	FPU_begin();
@@ -340,6 +360,7 @@ static void FPU_FST_I16(PhysPt addr)
 		mem_writew(addr, n);
 	}
 }
+
 static void FPU_FST_I32(PhysPt addr)
 {
 	FPU_begin();
@@ -348,6 +369,7 @@ static void FPU_FST_I32(PhysPt addr)
 		mem_writed(addr, n);
 	}
 }
+
 static void FPU_FST_I64(PhysPt addr)
 {
 	FPU_begin();
@@ -356,6 +378,7 @@ static void FPU_FST_I64(PhysPt addr)
 		mem_writeq(addr, n);
 	}
 }
+
 static void FPU_FBLD(PhysPt addr, Bitu reg)
 {
 	uint64_t n = 0;
@@ -369,6 +392,7 @@ static void FPU_FBLD(PhysPt addr, Bitu reg)
 	}
 	FPU_put(reg, a);
 }
+
 static void FPU_FBST(PhysPt addr)
 {
 	FPU_begin();
@@ -405,6 +429,7 @@ static void FPU_FBST(PhysPt addr)
 }
 
 using FPU_BinaryOp = FPU_Float (*)(FPU_Float, FPU_Float);
+
 static void FPU_binary(uint32_t dst, uint32_t left, uint32_t right, FPU_BinaryOp op)
 {
 	FPU_begin(true);
@@ -423,30 +448,37 @@ static void FPU_binary(uint32_t dst, uint32_t left, uint32_t right, FPU_BinaryOp
 	}
 	FPU_result(dst, out);
 }
+
 static void FPU_FADD(Bitu a, Bitu b)
 {
 	FPU_binary(a, a, b, extF80_add);
 }
+
 static void FPU_FMUL(Bitu a, Bitu b)
 {
 	FPU_binary(a, a, b, extF80_mul);
 }
+
 static void FPU_FSUB(Bitu a, Bitu b)
 {
 	FPU_binary(a, a, b, extF80_sub);
 }
+
 static void FPU_FSUBR(Bitu a, Bitu b)
 {
 	FPU_binary(a, b, a, extF80_sub);
 }
+
 static void FPU_FDIV(Bitu a, Bitu b)
 {
 	FPU_binary(a, a, b, extF80_div);
 }
+
 static void FPU_FDIVR(Bitu a, Bitu b)
 {
 	FPU_binary(a, b, a, extF80_div);
 }
+
 static void FPU_FSQRT()
 {
 	FPU_begin(true);
@@ -462,6 +494,7 @@ static void FPU_FSQRT()
 	}
 	FPU_result(TOP, out);
 }
+
 static void FPU_FRNDINT()
 {
 	FPU_begin();
@@ -472,6 +505,7 @@ static void FPU_FRNDINT()
 	}
 	FPU_result(TOP, out);
 }
+
 static void FPU_FXCH(Bitu a, Bitu b)
 {
 	FPU_begin();
@@ -482,6 +516,7 @@ static void FPU_FXCH(Bitu a, Bitu b)
 		FPU_put(b, av);
 	}
 }
+
 static void FPU_FST(Bitu a, Bitu b)
 {
 	FPU_begin();
@@ -490,6 +525,7 @@ static void FPU_FST(Bitu a, Bitu b)
 	                                            : fpu.regs[a].value;
 	FPU_result(b, value);
 }
+
 static void FPU_compare(uint32_t a, uint32_t b, bool quiet)
 {
 	FPU_begin();
@@ -506,19 +542,23 @@ static void FPU_compare(uint32_t a, uint32_t b, bool quiet)
 	FPU_SET_C2(unordered);
 	FPU_SET_C0(unordered || extF80_lt(av, bv));
 }
+
 static void FPU_FCOM(Bitu a, Bitu b)
 {
 	FPU_compare(a, b, false);
 }
+
 static void FPU_FUCOM(Bitu a, Bitu b)
 {
 	FPU_compare(a, b, true);
 }
+
 static void FPU_FTST()
 {
 	FPU_put(8, x87::zero());
 	FPU_FCOM(TOP, 8);
 }
+
 static void FPU_FCHS()
 {
 	FPU_begin();
@@ -526,6 +566,7 @@ static void FPU_FCHS()
 	                                          : fpu.regs[TOP].value;
 	FPU_result(TOP, x87::negate(a));
 }
+
 static void FPU_FABS()
 {
 	FPU_begin();
@@ -533,6 +574,7 @@ static void FPU_FABS()
 	                                          : fpu.regs[TOP].value;
 	FPU_result(TOP, x87::abs(a));
 }
+
 static void FPU_FXAM()
 {
 	const auto a = fpu.regs[TOP].value;
@@ -569,30 +611,37 @@ static void FPU_constant(uint16_t exp, uint64_t nearest, bool nearest_above = fa
 	}
 	FPU_put(TOP, x87::raw(exp, nearest));
 }
+
 static void FPU_FLD1()
 {
 	FPU_PUSH(x87::one());
 }
+
 static void FPU_FLDZ()
 {
 	FPU_PUSH(x87::zero());
 }
+
 static void FPU_FLDPI()
 {
 	FPU_constant(0x4000, UINT64_C(0xc90fdaa22168c235), true);
 }
+
 static void FPU_FLDL2T()
 {
 	FPU_constant(0x4000, UINT64_C(0xd49a784bcd1b8afe), false);
 }
+
 static void FPU_FLDL2E()
 {
 	FPU_constant(0x3fff, UINT64_C(0xb8aa3b295c17f0bc), true);
 }
+
 static void FPU_FLDLG2()
 {
 	FPU_constant(0x3ffd, UINT64_C(0x9a209a84fbcff799), true);
 }
+
 static void FPU_FLDLN2()
 {
 	FPU_constant(0x3ffe, UINT64_C(0xb17217f7d1cf79ac), true);
@@ -608,6 +657,7 @@ static int FPU_unbiased(FPU_Float& a)
 	}
 	return e;
 }
+
 static void FPU_remainder(bool nearest)
 {
 	FPU_begin();
@@ -694,14 +744,17 @@ static void FPU_remainder(bool nearest)
 	}
 	FPU_result(TOP, out);
 }
+
 static void FPU_FPREM()
 {
 	FPU_remainder(false);
 }
+
 static void FPU_FPREM1()
 {
 	FPU_remainder(true);
 }
+
 static void FPU_FSCALE()
 {
 	FPU_begin();
@@ -743,6 +796,7 @@ static void FPU_FSCALE()
 	}
 	FPU_result(TOP, out);
 }
+
 static void FPU_FXTRACT()
 {
 	FPU_begin();
@@ -777,6 +831,7 @@ static bool FPU_trans_operand(FPU_Float& a)
 	}
 	return true;
 }
+
 static void FPU_trig(int operation)
 {
 	FPU_begin();
@@ -849,22 +904,27 @@ static void FPU_trig(int operation)
 		}
 	}
 }
+
 static void FPU_FSIN()
 {
 	FPU_trig(0);
 }
+
 static void FPU_FCOS()
 {
 	FPU_trig(1);
 }
+
 static void FPU_FSINCOS()
 {
 	FPU_trig(2);
 }
+
 static void FPU_FPTAN()
 {
 	FPU_trig(3);
 }
+
 static void FPU_F2XM1()
 {
 	FPU_begin();
@@ -882,6 +942,7 @@ static void FPU_F2XM1()
 	}
 	FPU_result(TOP, out);
 }
+
 static void FPU_FPATAN()
 {
 	FPU_begin();
@@ -898,6 +959,7 @@ static void FPU_FPATAN()
 	FPU_result(STV(1), out);
 	FPU_FPOP();
 }
+
 static void FPU_logarithm(bool plus_one)
 {
 	FPU_begin();
@@ -928,10 +990,12 @@ static void FPU_logarithm(bool plus_one)
 	FPU_result(STV(1), out);
 	FPU_FPOP();
 }
+
 static void FPU_FYL2X()
 {
 	FPU_logarithm(false);
 }
+
 static void FPU_FYL2XP1()
 {
 	FPU_logarithm(true);
@@ -997,26 +1061,32 @@ static inline void FPU_FADD_EA(Bitu op1)
 {
 	FPU_FADD(op1, 8);
 }
+
 static inline void FPU_FMUL_EA(Bitu op1)
 {
 	FPU_FMUL(op1, 8);
 }
+
 static inline void FPU_FSUB_EA(Bitu op1)
 {
 	FPU_FSUB(op1, 8);
 }
+
 static inline void FPU_FSUBR_EA(Bitu op1)
 {
 	FPU_FSUBR(op1, 8);
 }
+
 static inline void FPU_FDIV_EA(Bitu op1)
 {
 	FPU_FDIV(op1, 8);
 }
+
 static inline void FPU_FDIVR_EA(Bitu op1)
 {
 	FPU_FDIVR(op1, 8);
 }
+
 static inline void FPU_FCOM_EA(Bitu op1)
 {
 	FPU_FCOM(op1, 8);

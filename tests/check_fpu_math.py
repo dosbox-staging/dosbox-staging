@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 The DOSBox Staging Team
+# SPDX-FileCopyrightText: 2026-2026 The DOSBox Staging Team
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check fpu_math_probe results against an independent Decimal oracle."""
 

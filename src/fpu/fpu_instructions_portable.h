@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The DOSBox Staging Team
+// SPDX-FileCopyrightText: 2026-2026 The DOSBox Staging Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Aliases used by the interpreter and dynamic recompiler. Generated blocks
 // capture the selected function pointer directly, without a runtime mode branch.

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The DOSBox Staging Team
+// SPDX-FileCopyrightText: 2026-2026 The DOSBox Staging Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "cpu/cpu.h"
 #include "dosbox.h"
@@ -22,16 +22,19 @@ protected:
 	{
 		FPU_FINIT();
 	}
+
 	void put(int reg, FPU_Float a)
 	{
 		FPU_put(reg, a);
 	}
+
 	void expect(int reg, uint16_t exp, uint64_t sig)
 	{
 		EXPECT_EQ(fpu.regs[reg].value.signExp, exp);
 		EXPECT_EQ(fpu.regs[reg].value.signif, sig);
 	}
 };
+
 TEST_F(Fpu80, ExtendedSignificandSurvivesCancellation)
 {
 	put(0, x87::integer(INT64_MAX));
@@ -39,6 +42,7 @@ TEST_F(Fpu80, ExtendedSignificandSurvivesCancellation)
 	FPU_FSUB(0, 1);
 	expect(0, 0x3fff, UINT64_C(1) << 63);
 }
+
 TEST_F(Fpu80, IntegerRoundTripUsesAll64Bits)
 {
 	for (const auto n : {INT64_MIN, INT64_MIN + 1, INT64_MAX - 1, INT64_MAX}) {
@@ -48,6 +52,7 @@ TEST_F(Fpu80, IntegerRoundTripUsesAll64Bits)
 		EXPECT_EQ(softfloat_exceptionFlags, 0);
 	}
 }
+
 TEST_F(Fpu80, PrecisionAndRoundingControl)
 {
 	for (int pc : {0, 2, 3}) {
@@ -69,6 +74,7 @@ TEST_F(Fpu80, PrecisionAndRoundingControl)
 		}
 	}
 }
+
 TEST_F(Fpu80, ChopDoesNotSnapAdjacentInteger)
 {
 	FPU_SetCW(0xf7f);
@@ -76,6 +82,7 @@ TEST_F(Fpu80, ChopDoesNotSnapAdjacentInteger)
 	FPU_FRNDINT();
 	EXPECT_EQ(extF80_to_i64(fpu.regs[0].value, 0, false), 6);
 }
+
 TEST_F(Fpu80, NearestIntegerTiesAreEven)
 {
 	for (int n : {1, 3, 5, -1, -3, -5}) {
@@ -89,6 +96,7 @@ TEST_F(Fpu80, NearestIntegerTiesAreEven)
 		EXPECT_EQ(extF80_to_i64(fpu.regs[0].value, 0, false), expected);
 	}
 }
+
 TEST_F(Fpu80, ExtendedExponentDoesNotOverflowAtDoubleLimit)
 {
 	put(0, x87::raw(0x6000, UINT64_C(1) << 63));
@@ -97,6 +105,7 @@ TEST_F(Fpu80, ExtendedExponentDoesNotOverflowAtDoubleLimit)
 	expect(0, 0x6001, UINT64_C(1) << 63);
 	EXPECT_EQ(fpu.sw & 0x3f, 0);
 }
+
 TEST_F(Fpu80, InvalidAndDivideByZero)
 {
 	put(0, x87::one());
@@ -110,6 +119,7 @@ TEST_F(Fpu80, InvalidAndDivideByZero)
 	expect(0, 0xffff, UINT64_C(0xc000000000000000));
 	EXPECT_EQ(fpu.sw & 0x3f, 1);
 }
+
 TEST_F(Fpu80, UnmaskedExceptionPreservesDestination)
 {
 	FPU_SetCW(0x37b);
@@ -122,6 +132,7 @@ TEST_F(Fpu80, UnmaskedExceptionPreservesDestination)
 	FPU_FPOP();
 	EXPECT_EQ(TOP, top);
 }
+
 TEST_F(Fpu80, UnmaskedPrecisionStillWritesRoundedResult)
 {
 	FPU_SetCW(0x35f);
@@ -133,6 +144,7 @@ TEST_F(Fpu80, UnmaskedPrecisionStillWritesRoundedResult)
 	FPU_FPOP();
 	EXPECT_EQ(TOP, 1);
 }
+
 TEST_F(Fpu80, UnmaskedOverflowWrapsRegisterExponent)
 {
 	FPU_SetCW(0x377);
@@ -144,6 +156,7 @@ TEST_F(Fpu80, UnmaskedOverflowWrapsRegisterExponent)
 	FPU_FPOP();
 	EXPECT_EQ(TOP, 1);
 }
+
 TEST_F(Fpu80, UnmaskedExactUnderflowWrapsRegisterExponent)
 {
 	FPU_SetCW(0x36f);
@@ -153,6 +166,7 @@ TEST_F(Fpu80, UnmaskedExactUnderflowWrapsRegisterExponent)
 	expect(0, 0x6000, UINT64_C(1) << 63);
 	EXPECT_EQ(fpu.sw & 0x3f, 16);
 }
+
 TEST_F(Fpu80, QuietCompareDistinguishesQuietAndSignalingNan)
 {
 	put(0, x87::raw(0x7fff, UINT64_C(0xc000000000000001)));
@@ -166,6 +180,7 @@ TEST_F(Fpu80, QuietCompareDistinguishesQuietAndSignalingNan)
 	FPU_FUCOM(0, 1);
 	EXPECT_EQ(fpu.sw & 1, 1);
 }
+
 TEST_F(Fpu80, InfinityComparesAsAnOrderedNumber)
 {
 	put(0, x87::infinity(false));
@@ -173,6 +188,7 @@ TEST_F(Fpu80, InfinityComparesAsAnOrderedNumber)
 	FPU_FCOM(0, 1);
 	EXPECT_EQ(fpu.sw & 0x4501, 0);
 }
+
 TEST_F(Fpu80, ExchangePreservesUnsupportedAndSignalingPayloads)
 {
 	put(0, x87::raw(0, 1));
@@ -186,6 +202,7 @@ TEST_F(Fpu80, ExchangePreservesUnsupportedAndSignalingPayloads)
 	expect(1, 0x7fff, UINT64_C(0x8000000000000001));
 	EXPECT_EQ(fpu.sw & 0x3f, 0);
 }
+
 TEST_F(Fpu80, StackFaultsReturnIndefinite)
 {
 	FPU_FSQRT();
@@ -198,6 +215,7 @@ TEST_F(Fpu80, StackFaultsReturnIndefinite)
 	expect(TOP, 0xffff, UINT64_C(0xc000000000000000));
 	EXPECT_EQ(fpu.sw & 0x241, 0x241);
 }
+
 TEST_F(Fpu80, ConstantsUseRoundingControlAndIgnorePrecisionControl)
 {
 	for (int rc = 0; rc < 4; ++rc) {
@@ -210,6 +228,7 @@ TEST_F(Fpu80, ConstantsUseRoundingControlAndIgnorePrecisionControl)
 		EXPECT_EQ(fpu.sw & 0x220, 0);
 	}
 }
+
 TEST_F(Fpu80, Log10TwoConstantUsesCorrectRoundingDirection)
 {
 	for (int rc = 0; rc < 4; ++rc) {
@@ -222,6 +241,7 @@ TEST_F(Fpu80, Log10TwoConstantUsesCorrectRoundingDirection)
 		EXPECT_EQ(fpu.sw & 0x23f, 0);
 	}
 }
+
 TEST_F(Fpu80, UpwardDivisionOfLoadedConstantsMatchesX87)
 {
 	FPU_SetCW(0xb60);
@@ -236,6 +256,7 @@ TEST_F(Fpu80, UpwardDivisionOfLoadedConstantsMatchesX87)
 	EXPECT_EQ(fpu.cw, 0xb60);
 	EXPECT_EQ(fpu.sw, 0x7020);
 }
+
 TEST_F(Fpu80, RemainderAndNearestRemainder)
 {
 	put(0, x87::integer(7));
@@ -248,6 +269,7 @@ TEST_F(Fpu80, RemainderAndNearestRemainder)
 	expect(0, 0xbfff, UINT64_C(1) << 63);
 	EXPECT_EQ(fpu.sw & 0x4700, 0x100);
 }
+
 TEST_F(Fpu80, NearestRemainderHandlesDenormalDivisors)
 {
 	put(0, x87::raw(0, 3));
@@ -256,6 +278,7 @@ TEST_F(Fpu80, NearestRemainderHandlesDenormalDivisors)
 	expect(0, 0x8000, 1);
 	EXPECT_EQ(fpu.sw & 0x473f, 0x202);
 }
+
 TEST_F(Fpu80, PartialRemainderMakesProgress)
 {
 	put(0, x87::raw(0x5000, UINT64_C(0xabcdef1234567890)));
@@ -269,6 +292,7 @@ TEST_F(Fpu80, PartialRemainderMakesProgress)
 	EXPECT_LT(iterations, 200);
 	EXPECT_TRUE(extF80_lt(x87::abs(fpu.regs[0].value), x87::integer(3)));
 }
+
 TEST_F(Fpu80, TrigRangeLeavesStackAndOperandUnchanged)
 {
 	put(0, x87::raw(0x403e, UINT64_C(1) << 63));
@@ -277,6 +301,7 @@ TEST_F(Fpu80, TrigRangeLeavesStackAndOperandUnchanged)
 	EXPECT_NE(fpu.sw & 0x400, 0);
 	expect(0, 0x403e, UINT64_C(1) << 63);
 }
+
 TEST_F(Fpu80, TinySineReportsUnderflowAndRoundingDirection)
 {
 	const auto tiny_values = {x87::raw(1, UINT64_C(0x8000000000000000)),
@@ -318,6 +343,7 @@ TEST_F(Fpu80, TinySineReportsUnderflowAndRoundingDirection)
 		}
 	}
 }
+
 TEST_F(Fpu80, TinyCosineMatchesNativeBackend)
 {
 	const auto tiny_values = {x87::raw(1, UINT64_C(0x8000000000000000)),
@@ -347,6 +373,7 @@ TEST_F(Fpu80, TinyCosineMatchesNativeBackend)
 		}
 	}
 }
+
 TEST_F(Fpu80, UnmaskedTinySineWrapsBeforeSubnormalRounding)
 {
 	for (int rc = 0; rc < 4; ++rc) {
@@ -361,6 +388,7 @@ TEST_F(Fpu80, UnmaskedTinySineWrapsBeforeSubnormalRounding)
 		EXPECT_EQ(fpu.sw & 0xb0, 0xb0);
 	}
 }
+
 TEST_F(Fpu80, TranscendentalIdentities)
 {
 	put(0, x87::zero());
@@ -376,6 +404,7 @@ TEST_F(Fpu80, TranscendentalIdentities)
 	FPU_F2XM1();
 	expect(0, 0xbffe, UINT64_C(1) << 63);
 }
+
 TEST_F(Fpu80, LogarithmRetainsSmallLog1pArguments)
 {
 	FPU_begin();
@@ -383,6 +412,7 @@ TEST_F(Fpu80, LogarithmRetainsSmallLog1pArguments)
 	const auto out = x87::log2(a, true);
 	EXPECT_FALSE(x87::is_zero(out));
 }
+
 TEST_F(Fpu80, ScalePreservesExtendedRange)
 {
 	put(0, x87::one());
@@ -390,6 +420,7 @@ TEST_F(Fpu80, ScalePreservesExtendedRange)
 	FPU_FSCALE();
 	expect(0, 0x3fff + 4000, UINT64_C(1) << 63);
 }
+
 TEST_F(Fpu80, ExtractHandlesZeroAndSignedInfinity)
 {
 	put(0, x87::zero());
@@ -416,6 +447,7 @@ TEST_F(Fpu80, PseudoDenormalAndExceptionPriority)
 	expect(0, 0xffff, UINT64_C(0xc000000000000000));
 	EXPECT_EQ(fpu.sw & 0x3f, 1);
 }
+
 TEST_F(Fpu80, LargeTrigUsesDocumentedFinitePi)
 {
 	put(0, x87::raw(0x403d, UINT64_C(0xabcdef1234567890)));
@@ -425,18 +457,20 @@ TEST_F(Fpu80, LargeTrigUsesDocumentedFinitePi)
 	FPU_FCOS();
 	expect(0, 0x3ffe, UINT64_C(0xfac0b8bdc12e8d71));
 }
+
 TEST_F(Fpu80, RoundedPiRetainsDocumentedReductionResidual)
 {
 	// FLDPI's nearest ext80 value exceeds Intel's internal Pi by 2^-64.
 	// Thus FSIN is approximately -2^-64, rather than mathematical sin(pi80).
 	for (const bool negative : {false, true}) {
-		put(0, x87::raw(negative ? 0xc000 : 0x4000,
-		                UINT64_C(0xc90fdaa22168c235)));
+		put(0,
+		    x87::raw(negative ? 0xc000 : 0x4000,
+		             UINT64_C(0xc90fdaa22168c235)));
 		FPU_FSIN();
-		expect(0, negative ? 0x3fbf : 0xbfbf,
-		       UINT64_C(0x8000000000000000));
+		expect(0, negative ? 0x3fbf : 0xbfbf, UINT64_C(0x8000000000000000));
 	}
 }
+
 TEST_F(Fpu80, TinyLog1pDoesNotLoseArgument)
 {
 	FPU_begin();
@@ -444,6 +478,7 @@ TEST_F(Fpu80, TinyLog1pDoesNotLoseArgument)
 	EXPECT_EQ(out.signExp, 0x3c17);
 	EXPECT_EQ(out.signif, UINT64_C(0xb8aa3b295c17f0bc));
 }
+
 TEST_F(Fpu80, TinyNormalLog1pDoesNotReportSeriesUnderflow)
 {
 	FPU_begin();
@@ -451,6 +486,7 @@ TEST_F(Fpu80, TinyNormalLog1pDoesNotReportSeriesUnderflow)
 	EXPECT_NE(out.signExp & 0x7fff, 0);
 	EXPECT_EQ(softfloat_exceptionFlags & softfloat_flag_underflow, 0);
 }
+
 TEST_F(Fpu80, TinyAtanRetainsDirectedRoundingCorrection)
 {
 	FPU_SetCW(0x77f);
@@ -468,8 +504,10 @@ protected:
 		DOSBoxTestFixture::SetUp();
 		FPU_FINIT();
 	}
+
 	static constexpr PhysPt addr = 0x10000;
 };
+
 TEST_F(Fpu80Memory, ExtendedLoadStorePreservesAllBits)
 {
 	for (const auto a : {x87::raw(0x7fff, UINT64_C(0x8000000000000001)),
@@ -487,6 +525,7 @@ TEST_F(Fpu80Memory, ExtendedLoadStorePreservesAllBits)
 		EXPECT_EQ(fpu.sw & 0x3f, 0);
 	}
 }
+
 TEST_F(Fpu80Memory, Int64MemoryRoundTrip)
 {
 	for (const auto n : {INT64_MIN, INT64_MIN + 1, INT64_MAX - 1, INT64_MAX}) {
@@ -499,6 +538,7 @@ TEST_F(Fpu80Memory, Int64MemoryRoundTrip)
 		EXPECT_EQ(fpu.sw & 0x3f, 0);
 	}
 }
+
 TEST_F(Fpu80Memory, StoresUseGuestRounding)
 {
 	for (int rc = 0; rc < 4; ++rc) {
@@ -512,6 +552,7 @@ TEST_F(Fpu80Memory, StoresUseGuestRounding)
 		EXPECT_EQ(mem_readd(addr), UINT32_C(0x3f800000) + (rc == 2));
 	}
 }
+
 TEST_F(Fpu80Memory, UnmaskedStoreOverflowPreservesMemoryAndTop)
 {
 	FPU_SetCW(0x377);
@@ -523,6 +564,7 @@ TEST_F(Fpu80Memory, UnmaskedStoreOverflowPreservesMemoryAndTop)
 	EXPECT_EQ(TOP, 0);
 	EXPECT_EQ(fpu.sw & 0x23f, 8);
 }
+
 TEST_F(Fpu80Memory, UnmaskedExactStoreUnderflowPreservesMemory)
 {
 	FPU_SetCW(0x36f);
@@ -534,6 +576,7 @@ TEST_F(Fpu80Memory, UnmaskedExactStoreUnderflowPreservesMemory)
 	EXPECT_EQ(TOP, 0);
 	EXPECT_EQ(fpu.sw & 0x23f, 16);
 }
+
 TEST_F(Fpu80Memory, StoresDoNotRaiseDenormalOperand)
 {
 	FPU_put(TOP, x87::raw(0, 1));
@@ -546,6 +589,7 @@ TEST_F(Fpu80Memory, StoresDoNotRaiseDenormalOperand)
 	FPU_FBST(addr);
 	EXPECT_EQ(fpu.sw & 0x3f, 0x20);
 }
+
 TEST_F(Fpu80Memory, BcdRoundTripAndNegativeDirectedRounding)
 {
 	FPU_put(TOP, x87::integer(999999999999999999));
@@ -562,6 +606,7 @@ TEST_F(Fpu80Memory, BcdRoundTripAndNegativeDirectedRounding)
 	EXPECT_EQ(mem_readb(addr), 2);
 	EXPECT_EQ(mem_readb(addr + 9), 0x80);
 }
+
 TEST_F(Fpu80Memory, SaveRestorePreservesPayloadsAndStack)
 {
 	const auto old_big = cpu.code.big;
