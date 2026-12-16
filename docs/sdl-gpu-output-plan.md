@@ -23,8 +23,8 @@ OpenGL output, built on the SDL GPU API.
 
 ## Workflow
 
-- Progress is tracked in issue #5213, whose checklist matches the Steps
-  below.
+- Progress is tracked in the description of draft PR #5212 (PR 1), whose
+  checklist matches the Steps below.
 - One branch per PR, each based on the previous one, so each PR shows only
   its own commits:
 
@@ -187,7 +187,7 @@ OpenGL output, built on the SDL GPU API.
 ### Documentation
 
 - This plan, kept in `docs/` and updated as the work goes on. Its step
-  checklist matches the one in issue #5213.
+  checklist matches the one in the description of draft PR #5212.
 - Design docs in `docs/`, in the style of `docs/fpu-80bit.md` (#5155). PR 1
   writes them for the code as it is then; every later PR updates them along
   with its code:
@@ -331,7 +331,7 @@ OpenGL output, built on the SDL GPU API.
 
 Every commit compiles and the app works at every step. All PRs wait for
 `jn/video-refactoring` to be merged. Keep this list in sync with the
-checklist in issue #5213.
+checklist in the description of draft PR #5212.
 
 ### PR 1: bundled shaders in Vulkan GLSL, compiled at build time (#5212)
 
