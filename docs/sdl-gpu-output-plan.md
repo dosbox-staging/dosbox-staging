@@ -1,7 +1,7 @@
 # SDL GPU output — plan
 
 - Contents: the plan and progress of the SDL GPU output
-- Kept in the repo; updated as the work goes on
+- Kept in draft PR #5212 only, never merged; updated as the work goes on
 - How the code works: design docs (see Documentation)
 
 ## Goal
@@ -22,12 +22,32 @@
 
 ## Workflow
 
-- Branch: `vv/sdl-gpu-output` on `origin`, tracked as upstream
-- Day to day: commit, push, pull
-- Rebase onto `jn/video-refactoring`: only when `jn/video-refactoring` has
-  changes we need or changes that conflict with ours
-- Push after a rebase: `git push --force-with-lease`
+### Plan
+
+- Draft PR #5212, branch `vv/sdl-gpu-output`
+- Never merged; closed after PR 5 merges
+- Plan changes reviewed in #5212
+
+### Code
+
+- One branch per PR, created when work on the PR starts
+  - PR 1: `vv/sdl-gpu-shaders`
+  - PR 2: `vv/sdl-gpu-renderer`
+  - PR 3: `vv/sdl-gpu-parity`
+  - PR 4: `vv/sdl-gpu-runtime-shaders`
+  - PR 5: `vv/sdl-gpu-shader-cache`
+- Base branch: `main`
+  - Previous PR not merged yet: the previous PR's branch
+  - PR 1 before `jn/video-refactoring` is merged: `jn/video-refactoring`
+- No plan commits on code branches; the plan never reaches `main`
 - Every commit compiles on its own (project rule)
+
+### Rebasing
+
+- Onto `jn/video-refactoring`: only for changes we need or changes that
+  conflict with ours
+- Onto `main`: once the previous PR is merged; PR base changed to `main`
+- Push after a rebase: `git push --force-with-lease`
 
 ## Settled decisions
 
@@ -234,8 +254,8 @@ Same in `shader_compiler` and at runtime:
 
 ### Documentation
 
-- This plan: in `docs/`, updated as the work goes on; the step checklist
-  matches the draft PR's description
+- This plan: in #5212 only (see Workflow); the step checklist matches
+  #5212's description
 - Design docs in `docs/`, in the style of `docs/fpu-80bit.md` (#5155):
   - Written in PR 1 for the code at that point; updated by every later PR
     along with the code
