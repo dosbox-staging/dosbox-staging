@@ -123,6 +123,25 @@ std::optional<std::string> parse_name_pragma(const std::string& pragma)
 	return parts[0];
 }
 
+std::optional<Dialect> parse_dialect_pragma(const std::string& pragma)
+{
+	// Shader dialect format:
+	//
+	//   #pragma dialect vulkan
+	//
+	const auto parts = split(strip_prefix(pragma, "dialect"));
+	if (parts.size() != 1) {
+		return {};
+	}
+	if (parts[0] == "opengl") {
+		return Dialect::OpenGl;
+	}
+	if (parts[0] == "vulkan") {
+		return Dialect::Vulkan;
+	}
+	return {};
+}
+
 std::optional<ShaderOutputSize> parse_output_size_pragma(const std::string& pragma)
 {
 	// Output size format:
@@ -266,6 +285,18 @@ std::optional<ParseResult> Parse(const std::string& shader_name,
 					result.preset.params[param_name] = default_value;
 				} else {
 					LOG_ERR("RENDER: Invalid shader parameter pragma: '%s'",
+					        pragma.c_str());
+					has_errors = true;
+				}
+
+			} else if (pragma.starts_with("dialect")) {
+				if (const auto maybe_dialect = parse_dialect_pragma(
+				            pragma);
+				    maybe_dialect) {
+
+					result.dialect = *maybe_dialect;
+				} else {
+					LOG_ERR("RENDER: Invalid shader dialect pragma: '%s'",
 					        pragma.c_str());
 					has_errors = true;
 				}

@@ -80,6 +80,44 @@ TEST(ShaderPragmaParser, NameTooManyTokens)
 }
 
 // ----------------------------------------------------------------------------
+// #pragma dialect
+// ----------------------------------------------------------------------------
+
+TEST(ShaderPragmaParser, DialectDefault)
+{
+	const auto result = Parse("test", "#pragma name Main_Pass1\n");
+
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->dialect, Dialect::OpenGl);
+}
+
+TEST(ShaderPragmaParser, DialectOpenGl)
+{
+	const auto result = Parse("test", "#pragma dialect opengl\n");
+
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->dialect, Dialect::OpenGl);
+}
+
+TEST(ShaderPragmaParser, DialectVulkan)
+{
+	const auto result = Parse("test", "#pragma dialect vulkan\n");
+
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->dialect, Dialect::Vulkan);
+}
+
+TEST(ShaderPragmaParser, DialectUnknown)
+{
+	EXPECT_FALSE(Parse("test", "#pragma dialect metal\n").has_value());
+}
+
+TEST(ShaderPragmaParser, DialectMissingValue)
+{
+	EXPECT_FALSE(Parse("test", "#pragma dialect\n").has_value());
+}
+
+// ----------------------------------------------------------------------------
 // #pragma inputN
 // ----------------------------------------------------------------------------
 
