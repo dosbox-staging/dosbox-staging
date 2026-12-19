@@ -335,10 +335,20 @@ void OpenGlRenderer::NotifyRenderSizeChanged([[maybe_unused]] const int new_rend
 
 void OpenGlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
                                  const int height_px, const int pitch_bytes,
+                                 const int first_row, const int num_rows,
                                  const bool double_width, const bool double_height,
                                  [[maybe_unused]] const VideoMode& video_mode)
 {
-	MaybeUpdateRenderSize(width_px, height_px, double_width, double_height);
+	// The texture contents persist between uploads, so only the changed
+	// row span needs re-uploading -- except onto a freshly (re)created
+	// texture, which starts blank and needs the whole frame once.
+	const auto texture_recreated = MaybeUpdateRenderSize(width_px,
+	                                                     height_px,
+	                                                     double_width,
+	                                                     double_height);
+
+	const auto upload_first_row = texture_recreated ? 0 : first_row;
+	const auto upload_num_rows  = texture_recreated ? height_px : num_rows;
 
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, input_texture.texture);
@@ -347,14 +357,14 @@ void OpenGlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, pitch_px);
 
 	glTexSubImage2D(GL_TEXTURE_2D,
-	                0, // mimap level (0 = base image)
-	                0, // x offset
-	                0, // y offset
+	                0,                // mimap level (0 = base image)
+	                0,                // x offset
+	                upload_first_row, // y offset
 	                width_px,
-	                height_px,
+	                upload_num_rows,
 	                GL_BGRA,                     // pixel data format
 	                GL_UNSIGNED_INT_8_8_8_8_REV, // pixel data type
-	                pixels);
+	                pixels + static_cast<ptrdiff_t>(upload_first_row) * pitch_px);
 
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 	glBindTexture(GL_TEXTURE_2D, 0);
@@ -362,7 +372,7 @@ void OpenGlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
 	shader_pipeline->NotifyInputTextureUpdated();
 }
 
-void OpenGlRenderer::MaybeUpdateRenderSize(const int new_width_px,
+bool OpenGlRenderer::MaybeUpdateRenderSize(const int new_width_px,
                                            const int new_height_px,
                                            const bool new_double_width,
                                            const bool new_double_height)
@@ -377,7 +387,7 @@ void OpenGlRenderer::MaybeUpdateRenderSize(const int new_width_px,
 	//
 	if (new_width_px == 0 && new_height_px == 0) {
 		// no-op
-		return;
+		return false;
 	}
 
 	// Size hasn't changed, don't recreate the texture
@@ -386,7 +396,7 @@ void OpenGlRenderer::MaybeUpdateRenderSize(const int new_width_px,
 	    new_double_width == input_texture.double_width &&
 	    new_double_height == input_texture.double_height) {
 		// no-op
-		return;
+		return false;
 	}
 
 	if (new_width_px > max_texture_size_px || new_height_px > max_texture_size_px) {
@@ -394,7 +404,7 @@ void OpenGlRenderer::MaybeUpdateRenderSize(const int new_width_px,
 		LOG_ERR("OPENGL: No support for texture size of %dx%d pixels",
 		        new_width_px,
 		        new_height_px);
-		return;
+		return false;
 	}
 
 	input_texture.width         = new_width_px;
@@ -409,6 +419,7 @@ void OpenGlRenderer::MaybeUpdateRenderSize(const int new_width_px,
 	                                         input_texture.double_width,
 	                                         input_texture.double_height,
 	                                         input_texture.texture);
+	return true;
 }
 
 void OpenGlRenderer::RecreateInputTexture()
@@ -455,12 +466,26 @@ void OpenGlRenderer::PresentFrame()
 		return;
 	}
 
-	// Re-run the shader pipeline into its viewport-sized output FBO only
-	// when the input frame or the pipeline settings have changed;
-	// otherwise the cached output is re-blitted below. A static DOS
-	// screen presents with a single blit instead of re-running a
-	// potentially expensive shader at host rate.
-	if (shader_pipeline->IsOutputStale()) {
+	const auto capture_pending = CAPTURE_IsCapturingPostRenderImage();
+
+	// Fast path for changed frames: render the pipeline with the final
+	// pass drawing straight into the backbuffer, skipping the output FBO
+	// write and the full-viewport blit below (a significant per-present
+	// saving on large viewports). The FBO is only refreshed lazily below
+	// when a clean present or a rendered capture actually reads it.
+	if (shader_pipeline->IsOutputStale() && !capture_pending) {
+		shader_pipeline->RenderToBackbuffer(vao);
+		SDL_GL_SwapWindow(window);
+		return;
+	}
+
+	// Clean presents re-blit the cached pipeline output from the
+	// viewport-sized output FBO: a static DOS screen presents with a
+	// single blit instead of re-running a potentially expensive shader
+	// at host rate. Rendered captures also take this path, so
+	// `ReadPixelsPostShader()` can read the complete output back from
+	// the FBO.
+	if (shader_pipeline->IsOutputFboStale()) {
 		shader_pipeline->Render(vao);
 	}
 
@@ -488,10 +513,10 @@ void OpenGlRenderer::PresentFrame()
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 
 	// Optionally capture frame
-	if (CAPTURE_IsCapturingPostRenderImage()) {
+	if (capture_pending) {
 		// glReadPixels() implicitly blocks until all pipelined
 		// rendering commands have finished, so we're guaranteed to
-		// read the contents of the up-to-date backbuffer here right
+		// read the contents of the up-to-date output FBO here right
 		// before the buffer swap.
 		//
 		GFX_CaptureRenderedImage();
@@ -683,8 +708,7 @@ ShaderDescriptor OpenGlRenderer::GetCurrentShaderDescriptor()
 	return curr_shader_descriptor;
 }
 
-RenderedImage OpenGlRenderer::ReadPixelsPostShader(
-        [[maybe_unused]] const DosBox::Rect output_rect_px)
+RenderedImage OpenGlRenderer::ReadPixelsPostShader([[maybe_unused]] const DosBox::Rect output_rect_px)
 {
 	// The complete shader pipeline output is read back from the
 	// viewport-sized output FBO. Unlike the passed-in rectangle (which
