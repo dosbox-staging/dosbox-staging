@@ -1,0 +1,120 @@
+name: Compile shaders
+permissions: read-all
+
+# Compiles the bundled Vulkan GLSL shaders of SHADERS_REF for every target:
+# SPIR-V, DXIL and GLSL 330 on Windows (shader_compiler needs DXC), then
+# metallib on macOS from the MSL the Windows job makes. The result is one
+# artifact with the files for resources/shaders/compiled/.
+#
+# Lives only on this branch, and runs on every push to it. To run it again,
+# push a commit (an empty one will do) or change SHADERS_REF.
+
+on:
+  push:
+    branches:
+      - vv/sdl-gpu-shader-build
+
+env:
+  SHADERS_REF: vv/sdl-gpu-shaders
+
+jobs:
+  compile:
+    name: SPIR-V, DXIL, GLSL 330 and MSL
+    runs-on: windows-2025-vs2026
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+
+    steps:
+      - name: Check out ${{ env.SHADERS_REF }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHADERS_REF }}
+          submodules: false
+
+      - name: Get commit
+        id: sha
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          name_os: windows
+          arch: x64
+
+      - name: Set up CMake
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
+
+      - name: Build shader_compiler
+        shell: bash
+        run: |
+          set -eo pipefail
+          cmake --preset release-windows
+          cmake --build build/release-windows --config Release --target shader_compiler
+
+      - name: Compile shaders
+        shell: bash
+        run: build/release-windows/src/gui/Release/shader_compiler.exe resources/shaders compiled
+
+      - name: Upload compiled shaders
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiled-with-msl
+          path: compiled
+          retention-days: 1
+
+  metallib:
+    name: metallib
+    needs: compile
+    runs-on: macos-26
+
+    steps:
+      - name: Download compiled shaders
+        uses: actions/download-artifact@v8
+        with:
+          name: compiled-with-msl
+          path: compiled
+
+      - name: Install the Metal toolchain if missing
+        run: |
+          if ! xcrun -sdk macosx metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun -sdk macosx metal --version
+          fi
+
+      # Each file is compiled twice to see whether the output is the same
+      # every time
+      - name: Compile MSL to metallib
+        run: |
+          set -euo pipefail
+          differing=0
+          total=0
+          while read -r msl; do
+            base="${msl%.msl}"
+            for run in 1 2; do
+              xcrun -sdk macosx metal -x metal -std=macos-metal2.4 \
+                -mmacosx-version-min=12.0 -c "$msl" -o "$base.air"
+              xcrun -sdk macosx metallib "$base.air" -o "$base.$run.metallib"
+            done
+            if ! cmp -s "$base.1.metallib" "$base.2.metallib"; then
+              echo "Not reproducible: $base.metallib"
+              differing=$((differing + 1))
+            fi
+            total=$((total + 1))
+            mv "$base.1.metallib" "$base.metallib"
+            rm "$base.2.metallib" "$base.air" "$msl"
+          done < <(find compiled -name '*.msl' | sort)
+
+          {
+            echo "Shaders: \`$SHADERS_REF\` at \`${{ needs.compile.outputs.sha }}\`"
+            echo
+            echo "Metal: $(xcrun -sdk macosx metal --version | head -1)"
+            echo
+            echo "metallib files: $total; differing between two compiles: $differing"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload compiled shaders
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiled-shaders
+          path: compiled
