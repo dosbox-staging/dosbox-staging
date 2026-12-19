@@ -584,7 +584,7 @@ void ShaderPipeline::RenderPass(const ShaderPass& pass,
                                 const GLuint target_fbo,
                                 const DosBox::Rect& target_rect) const
 {
-	glUseProgram(pass.shader.program_object);
+	pass.shader.Use();
 
 	glBindFramebuffer(GL_FRAMEBUFFER, target_fbo);
 	glClear(GL_COLOR_BUFFER_BIT);

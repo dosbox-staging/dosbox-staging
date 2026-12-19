@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "gui/private/common.h"
+#include "misc/std_filesystem.h"
 #include "shader.h"
 #include "shader_common.h"
 
@@ -57,7 +58,15 @@ private:
 
 	std::optional<Shader> LoadAndBuildShader(const std::string& shader_name);
 
-	std::optional<std::string> FindShaderAndReadSource(const std::string& shader_name);
+	bool LoadCompiledShader(const std_fs::path& source_path,
+	                        const std::string& shader_name, Shader& shader);
+
+	struct ShaderFile {
+		std_fs::path path  = {};
+		std::string source = {};
+	};
+
+	std::optional<ShaderFile> FindShaderAndReadSource(const std::string& shader_name);
 
 	std::optional<ShaderPreset> LoadShaderPreset(
 	        const ShaderDescriptor& descriptor,
