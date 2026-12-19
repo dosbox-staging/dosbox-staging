@@ -514,7 +514,7 @@ void ShaderPipeline::Render(const GLuint vertex_array_object)
 	assert(IsPipelineComplete());
 
 	for (const auto& pass : shader_passes) {
-		RenderPass(pass, vertex_array_object, pass.out_fbo, pass.out_size);
+		RenderPass(pass, vertex_array_object, pass.out_fbo, pass.out_viewport);
 	}
 
 	output_stale     = false;
@@ -536,7 +536,7 @@ void ShaderPipeline::RenderToBackbuffer(const GLuint vertex_array_object)
 			// letterbox areas.
 			RenderPass(*it, vertex_array_object, WindowFramebuffer, viewport);
 		} else {
-			RenderPass(*it, vertex_array_object, it->out_fbo, it->out_size);
+			RenderPass(*it, vertex_array_object, it->out_fbo, it->out_viewport);
 		}
 	}
 
