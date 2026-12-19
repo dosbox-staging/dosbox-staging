@@ -14,11 +14,15 @@
 
 ## Dependencies on other work
 
-- Base branch: `jn/video-refactoring` (WIP)
-- `jn/video-refactoring` reshapes `RenderBackend` (e.g., `UploadFrame()`
-  replaces `StartFrame()`/`EndFrame()`/`PrepareFrame()`)
-- `jn/video-refactoring` checked frequently; our work adapted to its changes
-- Merge order: `jn/video-refactoring` first, then our PRs
+- Base: John's PR stack (WIP), bottom to top:
+  - #5220 `jn/deinterlacer`
+  - #5221 `jn/nuke-scanout-scalers`
+  - #5223 `jn/render-into-fbo`
+  - #5224 `jn/render-optimisations`
+- John's stack reshapes `RenderBackend` (e.g., `UploadFrame()` replaces
+  `StartFrame()`/`EndFrame()`/`PrepareFrame()`)
+- John's stack checked frequently; our work adapted to its changes
+- Merge order: John's stack first, then our PRs
 
 ## Workflow
 
@@ -36,18 +40,21 @@
   - PR 3: `vv/sdl-gpu-parity`
   - PR 4: `vv/sdl-gpu-runtime-shaders`
   - PR 5: `vv/sdl-gpu-shader-cache`
-- Base branch: `main`
-  - Previous PR not merged yet: the previous PR's branch
-  - PR 1 before `jn/video-refactoring` is merged: `jn/video-refactoring`
+- Our PRs: a GitHub stack of their own, managed with `gh stack`
+  - Trunk: `jn/render-optimisations`; `main` once John's stack is merged
+  - PR 1's base: the trunk; each later PR's base: the PR below it
+  - A PR merged: GitHub retargets and rebases the PRs above it
+- PR 1's first commit: a build fix for `jn/render-optimisations`; dropped
+  once John's branch has it
 - No plan commits on code branches; the plan never reaches `main`
 - Every commit compiles on its own (project rule)
 
 ### Rebasing
 
-- Onto `jn/video-refactoring`: only for changes we need or changes that
-  conflict with ours
-- Onto `main`: once the previous PR is merged; PR base changed to `main`
-- Push after a rebase: `git push --force-with-lease`
+- The whole stack at once: `gh stack rebase`
+- Onto John's branch: only for changes we need or changes that conflict
+  with ours
+- Push after a rebase: `gh stack push` (`--force-with-lease`)
 
 ## Settled decisions
 
@@ -234,8 +241,8 @@ Same in `shader_compiler` and at runtime:
 - Pass list: a struct, built by one function
 - No extra classes or layers
 - Design written in `docs/render-pipeline.md`; reviewed before the code
-- Conflicts with `jn/video-refactoring` (which reshapes `shader_pipeline.*`
-  and `opengl_renderer.cpp`): resolved at each rebase
+- Conflicts with John's stack (which reshapes `shader_pipeline.*` and
+  `opengl_renderer.cpp`): resolved at each rebase
 
 ### Key mapper
 
@@ -409,7 +416,7 @@ Same in `shader_compiler` and at runtime:
 ## Steps
 
 - Every commit compiles; the app works at every step
-- All PRs wait for `jn/video-refactoring` to be merged
+- All PRs wait for John's stack to be merged
 - This list matches the progress list in the draft PR's description
 
 ### PR 1: bundled shaders in Vulkan GLSL, compiled ahead of time
