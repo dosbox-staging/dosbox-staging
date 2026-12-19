@@ -106,3 +106,6 @@ __pycache__
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
+
+# MSL from shader_compiler; only the metallib files made from it are checked in
+/resources/shaders/compiled/**/*.msl
