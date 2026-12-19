@@ -233,7 +233,7 @@ TEST(DeinterlacerTest, LineDeinterlaceFillsMissingLinesAtFullStrength)
 	                                          make_line_fmv_video_mode());
 
 	Deinterlacer deinterlacer = {};
-	deinterlacer.Deinterlace(image, DeinterlacingStrength::Full);
+	deinterlacer.DeinterlaceInPlace(image, DeinterlacingStrength::Full);
 
 	const auto expected = make_expected_line_deinterlaced_pixels(
 	        Content, Black, to_rgb_scale_factor_linear(DeinterlacingStrength::Full));
@@ -253,7 +253,7 @@ TEST(DeinterlacerTest, LineDeinterlaceDimsFilledLinesPerStrength)
 		        pixels, LineWidth, LineHeight, make_line_fmv_video_mode());
 
 		Deinterlacer deinterlacer = {};
-		deinterlacer.Deinterlace(image, strength);
+		deinterlacer.DeinterlaceInPlace(image, strength);
 
 		const auto expected = make_expected_line_deinterlaced_pixels(
 		        Content, Black, to_rgb_scale_factor_linear(strength));
@@ -275,7 +275,7 @@ TEST(DeinterlacerTest, LineDeinterlaceDetectsNonBlackBackground)
 	                                          make_line_fmv_video_mode());
 
 	Deinterlacer deinterlacer = {};
-	deinterlacer.Deinterlace(image, DeinterlacingStrength::Full);
+	deinterlacer.DeinterlaceInPlace(image, DeinterlacingStrength::Full);
 
 	const auto expected = make_expected_line_deinterlaced_pixels(
 	        Content,
@@ -303,7 +303,7 @@ TEST(DeinterlacerTest, LineDeinterlaceIgnoresTheUnusedXByte)
 	                                          make_line_fmv_video_mode());
 
 	Deinterlacer deinterlacer = {};
-	deinterlacer.Deinterlace(image, DeinterlacingStrength::Full);
+	deinterlacer.DeinterlaceInPlace(image, DeinterlacingStrength::Full);
 
 	const auto expected = make_expected_line_deinterlaced_pixels(
 	        XContent,
@@ -331,8 +331,8 @@ TEST(DeinterlacerTest, LineDeinterlaceLeavesPatternlessImageUntouched)
 
 	Deinterlacer deinterlacer = {};
 
-	const auto result = deinterlacer.Deinterlace(image,
-	                                             DeinterlacingStrength::Full);
+	const auto result = deinterlacer.DeinterlaceInPlace(image,
+	                                                    DeinterlacingStrength::Full);
 
 	EXPECT_EQ(result.image_data, image.image_data);
 	expect_pixels_equal(pixels, original, LineWidth);
@@ -352,7 +352,7 @@ TEST(DeinterlacerTest, DotDeinterlaceFillsDotPatternAtFullStrength)
 	                                          make_dot_fmv_video_mode());
 
 	Deinterlacer deinterlacer = {};
-	deinterlacer.Deinterlace(image, DeinterlacingStrength::Full);
+	deinterlacer.DeinterlaceInPlace(image, DeinterlacingStrength::Full);
 
 	const auto expected = make_expected_dot_deinterlaced_pixels(
 	        Content, to_rgb_scale_factor_dot(DeinterlacingStrength::Full));
@@ -371,7 +371,7 @@ TEST(DeinterlacerTest, DotDeinterlaceDimsFilledLinesPerStrength)
 		        pixels, DotWidth, DotHeight, make_dot_fmv_video_mode());
 
 		Deinterlacer deinterlacer = {};
-		deinterlacer.Deinterlace(image, strength);
+		deinterlacer.DeinterlaceInPlace(image, strength);
 
 		const auto expected = make_expected_dot_deinterlaced_pixels(
 		        Content, to_rgb_scale_factor_dot(strength));
@@ -395,8 +395,8 @@ TEST(DeinterlacerTest, DotDeinterlaceLeavesPatternlessImageUntouched)
 
 	Deinterlacer deinterlacer = {};
 
-	const auto result = deinterlacer.Deinterlace(image,
-	                                             DeinterlacingStrength::Full);
+	const auto result = deinterlacer.DeinterlaceInPlace(image,
+	                                                    DeinterlacingStrength::Full);
 
 	EXPECT_EQ(result.image_data, image.image_data);
 	expect_pixels_equal(pixels, original, DotWidth);
@@ -424,8 +424,8 @@ TEST(DeinterlacerTest, NonFmvModeIsPassedThrough)
 
 	Deinterlacer deinterlacer = {};
 
-	const auto result = deinterlacer.Deinterlace(image,
-	                                             DeinterlacingStrength::Full);
+	const auto result = deinterlacer.DeinterlaceInPlace(image,
+	                                                    DeinterlacingStrength::Full);
 
 	EXPECT_EQ(result.image_data, image.image_data);
 	EXPECT_EQ(result.params.pixel_format, PixelFormat::BGRX32_ByteArray);
