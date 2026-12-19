@@ -11,6 +11,7 @@
 
 #include "capture/capture.h"
 #include "config/setup.h"
+#include "gui/render/format_convert.h"
 #include "misc/video.h"
 #include "utils/checks.h"
 #include "utils/math_utils.h"
@@ -150,14 +151,6 @@ SdlRenderer::~SdlRenderer()
 		renderer = {};
 		texture  = {};
 	}
-	if (curr_framebuf.surface) {
-		SDL_DestroySurface(curr_framebuf.surface);
-		curr_framebuf = {};
-	}
-	if (last_framebuf.surface) {
-		SDL_DestroySurface(last_framebuf.surface);
-		last_framebuf = {};
-	}
 	if (window) {
 		SDL_DestroyWindow(window);
 		window = {};
@@ -189,18 +182,33 @@ void SdlRenderer::NotifyViewportSizeChanged(const DosBox::Rect draw_rect_px)
 	}
 }
 
-void SdlRenderer::NotifyRenderSizeChanged(const int render_width_px,
-                                          const int render_height_px)
+void SdlRenderer::NotifyRenderSizeChanged([[maybe_unused]] const int render_width_px,
+                                          [[maybe_unused]] const int render_height_px)
+{
+	// No-op: the texture is sized to the CPU-doubled frame dimensions
+	// from within `UploadFrame()`.
+}
+
+void SdlRenderer::MaybeRecreateTexture(const int width_px, const int height_px)
 {
 	if (texture) {
+		float curr_width_px  = 0.0f;
+		float curr_height_px = 0.0f;
+
+		SDL_GetTextureSize(texture, &curr_width_px, &curr_height_px);
+
+		if (static_cast<int>(curr_width_px) == width_px &&
+		    static_cast<int>(curr_height_px) == height_px) {
+			return;
+		}
 		SDL_DestroyTexture(texture);
 	}
 
 	texture = SDL_CreateTexture(renderer,
 	                            SdlPixelFormat,
 	                            SDL_TEXTUREACCESS_STREAMING,
-	                            render_width_px,
-	                            render_height_px);
+	                            width_px,
+	                            height_px);
 	if (!texture) {
 		LOG_ERR("SDL: Error creating SDL texture: %s", SDL_GetError());
 		return;
@@ -225,29 +233,48 @@ void SdlRenderer::NotifyRenderSizeChanged(const int render_width_px,
 
 	default: assertm(false, "Invalid TextureFilterMode"); return;
 	}
+}
 
-	if (curr_framebuf.surface) {
-		SDL_DestroySurface(curr_framebuf.surface);
-		curr_framebuf = {};
-	}
-	if (last_framebuf.surface) {
-		SDL_DestroySurface(last_framebuf.surface);
-		last_framebuf = {};
-	}
+void SdlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
+                              const int height_px, const int pitch_bytes,
+                              const bool double_width, const bool double_height,
+                              [[maybe_unused]] const VideoMode& video_mode)
+{
+	// The SDL renderer has no shader pipeline to promote the source-size
+	// frame to the rendered size, so the doubling is done on the CPU,
+	// in-flight while writing the rows into the texture.
+	const auto x_scale = double_width ? 2 : 1;
+	const auto y_scale = double_height ? 2 : 1;
 
-	curr_framebuf.surface = SDL_CreateSurface(render_width_px,
-	                                          render_height_px,
-	                                          SdlPixelFormat);
+	MaybeRecreateTexture(width_px * x_scale, height_px * y_scale);
 
-	last_framebuf.surface = SDL_CreateSurface(render_width_px,
-	                                          render_height_px,
-	                                          SdlPixelFormat);
-
-	if (!curr_framebuf.surface || !last_framebuf.surface) {
-		SDL_DestroyTexture(texture);
-		LOG_ERR("SDL: Error creating input surface: %s", SDL_GetError());
+	if (!texture) {
 		return;
 	}
+
+	void* dst           = nullptr;
+	int dst_pitch_bytes = 0;
+
+	// A streaming texture's previous contents are undefined after
+	// locking, but every upload writes the complete frame
+	if (!SDL_LockTexture(texture, nullptr, &dst, &dst_pitch_bytes)) {
+		LOG_ERR("SDL: Error locking texture: %s", SDL_GetError());
+		return;
+	}
+
+	const auto src_pitch_px = pitch_bytes / static_cast<int>(sizeof(uint32_t));
+
+	for (auto out_y = 0; out_y < height_px * y_scale; ++out_y) {
+		const auto* src_row = pixels + (out_y / y_scale) * src_pitch_px;
+
+		auto* dst_row = reinterpret_cast<uint32_t*>(
+		        static_cast<uint8_t*>(dst) +
+		        static_cast<size_t>(out_y) * dst_pitch_bytes);
+
+		ExpandBgrx32Row(src_row, dst_row, width_px, double_width);
+	}
+
+	SDL_UnlockTexture(texture);
 }
 
 SdlRenderer::SetShaderResult SdlRenderer::SetShader(
@@ -296,61 +323,14 @@ ShaderDescriptor SdlRenderer::GetCurrentShaderDescriptor()
 	return {};
 }
 
-void SdlRenderer::StartFrame(uint32_t*& pixels_out, int& pitch_out)
-{
-	assert(curr_framebuf.surface);
-
-	// Some surfaces must be locked for direct access
-	curr_framebuf.LockSurface();
-
-	pixels_out = static_cast<uint32_t*>(curr_framebuf.surface->pixels);
-	pitch_out  = curr_framebuf.surface->pitch;
-}
-
-void SdlRenderer::EndFrame()
-{
-	assert(curr_framebuf.surface);
-	assert(last_framebuf.surface);
-
-	last_framebuf.LockSurface();
-
-	// We need to copy the buffers. We can't just swap them because the VGA
-	// emulation only writes the changed pixels to the framebuffer in each
-	// frame.
-
-	// TODO Couldn't get SDL_BlitSurface to work... If you
-	// can, feel free to use that here, but this works
-	// perfectly fine.
-	std::memcpy(last_framebuf.surface->pixels,
-	            curr_framebuf.surface->pixels,
-	            (curr_framebuf.surface->h * curr_framebuf.surface->pitch));
-
-	last_framebuf_dirty = true;
-}
-
-void SdlRenderer::PrepareFrame()
-{
-	assert(texture);
-	assert(last_framebuf.surface);
-
-	last_framebuf.UnlockSurface();
-
-	if (last_framebuf_dirty) {
-		SDL_UpdateTexture(texture,
-		                  nullptr, // entire texture
-		                  last_framebuf.surface->pixels,
-		                  last_framebuf.surface->pitch);
-
-		last_framebuf_dirty = false;
-	}
-}
-
 void SdlRenderer::PresentFrame()
 {
-	assert(texture);
-
 	SDL_RenderClear(renderer);
-	SDL_RenderTexture(renderer, texture, nullptr, nullptr);
+
+	// Null until the first frame has been uploaded
+	if (texture) {
+		SDL_RenderTexture(renderer, texture, nullptr, nullptr);
+	}
 
 	if (CAPTURE_IsCapturingPostRenderImage()) {
 		// glReadPixels() implicitly blocks until all pipelined
@@ -463,22 +443,4 @@ uint32_t SdlRenderer::MakePixel(const uint8_t red, const uint8_t green,
 {
 	static_assert(SdlPixelFormat == SDL_PIXELFORMAT_XRGB8888);
 	return ((blue << 0) | (green << 8) | (red << 16)) | (255 << 24);
-}
-
-void SdlSurface::LockSurface()
-{
-	assert(surface);
-	if (SDL_MUSTLOCK(surface) && !is_locked) {
-		SDL_LockSurface(surface);
-		is_locked = true;
-	}
-}
-
-void SdlSurface::UnlockSurface()
-{
-	assert(surface);
-	if (SDL_MUSTLOCK(surface) && is_locked) {
-		SDL_UnlockSurface(surface);
-		is_locked = false;
-	}
 }

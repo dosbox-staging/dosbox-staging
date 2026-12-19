@@ -20,6 +20,7 @@
 #include "gui/common.h"
 #include "gui/mapper.h"
 #include "gui/private/window_geometry.h"
+#include "gui/render/format_convert.h"
 #include "gui/render/render.h"
 #include "gui/render/render_backend.h"
 #include "hardware/video/vga.h"
@@ -35,51 +36,31 @@
 CHECK_NARROWING();
 
 Render render;
-ScalerLineHandler RENDER_DrawLine;
 
 static void render_callback(GFX_CallbackFunctions_t function);
-
-static void check_palette()
-{
-	// Clean up any previous changed palette data
-	if (render.palette.changed) {
-		memset(render.palette.modified, 0, sizeof(render.palette.modified));
-		render.palette.changed = false;
-	}
-	if (render.palette.first > render.palette.last) {
-		return;
-	}
-
-	for (auto i = render.palette.first; i <= render.palette.last; i++) {
-		const auto color = render.palette.rgb[i];
-		const auto new_color = GFX_MakePixel(color.red, color.green, color.blue);
-
-		if (new_color != render.palette.lut[i]) {
-			render.palette.changed     = true;
-			render.palette.modified[i] = 1;
-			render.palette.lut[i]      = new_color;
-		}
-	}
-
-	// Setup palette index to startup values
-	render.palette.first = NumVgaColors;
-	render.palette.last  = 0;
-}
 
 void RENDER_SetPalette(const uint8_t entry, const uint8_t red,
                        const uint8_t green, const uint8_t blue)
 {
-	auto& color = render.palette.rgb[entry];
+	auto& color = render.palette[entry];
+
+	// Games commonly re-upload an identical palette every frame; only an
+	// actual colour change may trigger palette change handling, otherwise
+	// such games would force a full redraw on every frame.
+	if (color.red == red && color.green == green && color.blue == blue) {
+		return;
+	}
 
 	color.red   = red;
 	color.green = green;
 	color.blue  = blue;
 
-	if (render.palette.first > entry) {
-		render.palette.first = entry;
-	}
-	if (render.palette.last < entry) {
-		render.palette.last = entry;
+	// For indexed colour modes, a palette change makes the output stale
+	// even when the source pixels are unchanged. (Paletted modes on VGA
+	// machines don't take this path: the VGA layer applies the palette at
+	// scanout time, so palette changes show up as ordinary pixel changes.)
+	if (render.src.pixel_format == PixelFormat::Indexed8) {
+		render.frame_dirty.MarkDirty();
 	}
 }
 
@@ -93,110 +74,42 @@ static bool is_deinterlacing()
 	return (render.deinterlacing_strength != DeinterlacingStrength::Off);
 }
 
-static bool maybe_gfx_start_update()
+// Diff the incoming line against the source cache and copy it in when it
+// changed. No pixel-format conversion and no render backend involvement
+// happens during scanout; changed frames are latched at the end of the
+// scanout and expanded to 32-bit BGRX at present time (see
+// `RENDER_MaybeUploadFrame()`).
+//
+void RENDER_DrawLine(const void* src_line_data)
 {
-	uint32_t* pixel_data = nullptr;
-	int pitch            = 0;
-
-	if (!GFX_StartUpdate(pixel_data, pitch)) {
-		return false;
+	// Swallow stray lines outside a scanout (after `RENDER_EndUpdate()`
+	// or `halt_render()`)
+	if (!render.render_in_progress) {
+		return;
 	}
 
-	if (is_deinterlacing()) {
-		// Write the scaled output to a temporary buffer first
-		render.scale.out_write = reinterpret_cast<uint8_t*>(
-		        render.scale.out_buf.data());
-
-		render.dest = pixel_data;
-
-	} else {
-		// Write the scaled output directly to the render backend's
-		// texture buffer
-		render.scale.out_write = reinterpret_cast<uint8_t*>(pixel_data);
-		render.dest            = nullptr;
+	// VGA can emit more lines than the configured source height in edge
+	// cases (split-line and `vblank_skip` interactions); drop the excess.
+	if (render.scale.curr_row >= render.src.height) {
+		return;
 	}
 
-	render.scale.out_pitch = pitch;
-
-	return true;
-}
-
-static void empty_line_handler(const void*) {}
-
-static void start_line_handler(const void* src_line_data)
-{
+	// A null line means "line unchanged"; only the row advances
 	if (src_line_data) {
-		if (std::memcmp(src_line_data,
-		                render.scale.cache_read,
-		                render.scale.cache_pitch) != 0) {
+		auto cache_row = reinterpret_cast<uint8_t*>(
+		                         render.scale.cache.data()) +
+		                 static_cast<size_t>(render.scale.curr_row) *
+		                         render.scale.cache_pitch;
 
-			// This triggers transferring the pixel data to the
-			// render backend if the contents of the current frame
-			// has changed since the last frame. This will in turn
-			// make the backend do a buffer swap (if it's
-			// double-buffered). Otherwise, it will keep displaying
-			// the same frame at present time without doing a buffer
-			// swap followed by a texture upload to the GPU.
-			//
-			if (!maybe_gfx_start_update()) {
-				RENDER_DrawLine = empty_line_handler;
-				return;
-			}
+		if (std::memcmp(src_line_data, cache_row, render.scale.cache_pitch) !=
+		    0) {
+			std::memcpy(cache_row, src_line_data, render.scale.cache_pitch);
 
-			render.scale.out_write += render.scale.out_pitch *
-			                          scaler_changed_lines[0];
-
-			render.updating_frame = true;
-
-			RENDER_DrawLine = render.scale.line_handler;
-			RENDER_DrawLine(src_line_data);
-			return;
+			render.frame_dirty.MarkDirty();
 		}
 	}
 
-	render.scale.cache_read += render.scale.cache_pitch;
-
-	scaler_changed_lines[0] += render.scale.y_scale;
-}
-
-static void finish_line_handler(const void* src_line_data)
-{
-	if (src_line_data) {
-		std::memcpy(render.scale.cache_read,
-		            src_line_data,
-		            render.scale.cache_pitch);
-	}
-
-	render.scale.cache_read += render.scale.cache_pitch;
-}
-
-static void clear_cache_handler(const void* src_line_data)
-{
-	// `src_line_data` contains a scanline worth of pixel data. All screen
-	// mode widths are multiples of 8, therefore we can access this data one
-	// uint64_t at a time, regardless of pixel format (pixel can be stored
-	// on 1 to 4 bytes).
-	auto src = static_cast<const uint8_t*>(src_line_data);
-
-	// The width of all screen modes and therefore `cache_pitch` too is a
-	// multiple of 8 (`cache_pitch` equals the screen mode's width
-	// multiplied by the number of bytes per pixel and no padding).
-	//
-	auto cache = render.scale.cache_read;
-
-	constexpr auto Step = sizeof(uint64_t);
-	const auto count    = render.scale.cache_pitch / Step;
-
-	for (size_t x = 0; x < count; ++x) {
-		const auto src_val = read_unaligned_uint64(src);
-
-		write_unaligned_uint64(cache, ~src_val);
-
-		src += Step;
-		cache += Step;
-	}
-
-	render.scale.line_handler(src_line_data);
+	++render.scale.curr_row;
 }
 
 bool RENDER_StartUpdate()
@@ -208,69 +121,9 @@ bool RENDER_StartUpdate()
 		return false;
 	}
 
-	if (render.scale.line_palette_handler) {
-		check_palette();
-	}
-
-	render.scale.cache_read = reinterpret_cast<uint8_t*>(
-	        render.scale.cache.data());
-
-	render.scale.out_write = nullptr;
-	render.scale.out_pitch = 0;
-
-	scaler_changed_lines[0]   = 0;
-	scaler_changed_line_index = 0;
-
-	// Set up output image dimensions
-	render.scale.out_width = render.src.width *
-	                         (render.src.double_width ? 2 : 1);
-
-	render.scale.out_height = render.src.height *
-	                          (render.src.double_height ? 2 : 1);
-
-	// Clearing the cache will first process the line to make sure it's
-	// never the same.
-	if (render.scale.clear_cache) {
-
-		// This will force a buffer swap & texture update in the render
-		// backend (see comments in `start_line_handler()`).
-		//
-		if (!maybe_gfx_start_update()) {
-			return false;
-		}
-
-		RENDER_DrawLine = clear_cache_handler;
-
-		render.render_in_progress = true;
-		render.updating_frame     = true;
-		render.scale.clear_cache  = false;
-		return true;
-	}
-
-	if (render.palette.changed) {
-		// Assume palette changes always do a full screen update anyway.
-		//
-		// This will force a buffer swap & texture update in the render
-		// backend (see comments in `start_line_handler()`).
-		//
-		if (!maybe_gfx_start_update()) {
-			return false;
-		}
-
-		RENDER_DrawLine = render.scale.line_palette_handler;
-
-		render.render_in_progress = true;
-		return true;
-	}
-
-	// Regular path -- scaler cache reset was not request and the palette
-	// hasn't been changed (for screen modes with indexed colour).
-	//
-	// `GFX_StartUpdate()` will be called conditionally in
-	// `start_line_handler()` if the contents of the current frame differs
-	// from the previous one (see comments in `start_line_handler()`).
-	//
-	RENDER_DrawLine = start_line_handler;
+	// Scanout writes into the source cache only; the render backend is
+	// not involved until the frame completes (see `RENDER_EndUpdate()`).
+	render.scale.curr_row = 0;
 
 	render.render_in_progress = true;
 	return true;
@@ -278,9 +131,6 @@ bool RENDER_StartUpdate()
 
 static void halt_render()
 {
-	RENDER_DrawLine = empty_line_handler;
-	GFX_EndUpdate();
-
 	render.render_in_progress = false;
 	render.active             = false;
 }
@@ -312,7 +162,7 @@ RenderedImage RENDER_GetCurrentImage()
 	image.image_data = reinterpret_cast<uint8_t*>(
 	        render.last_complete_source.cache.data());
 
-	image.palette = render.last_complete_source.palette.rgb;
+	image.palette = render.last_complete_source.palette;
 
 	if (is_deinterlacing()) {
 		return render.deinterlacer->Deinterlace(image,
@@ -338,34 +188,6 @@ static void handle_capture_frame()
 	CAPTURE_AddFrame(image, static_cast<float>(render.fps));
 }
 
-static void deinterlace_rendered_output()
-{
-	// Copy scaled & deinterlaced output into the render backend's
-	// texture buffer (always in 32-bit BGRX pixel format)
-	std::memcpy(render.dest,
-	            render.scale.out_buf.data(),
-	            render.scale.out_height * render.scale.out_pitch);
-
-	// Deinterlace the render's backend buffer and leave the scaler
-	// output buffer intact (as deinterlacing the scaler output
-	// buffer itself would screw up the scaler diffing).
-	//
-	RenderedImage image = {};
-
-	image.params              = render.src;
-	image.params.width        = render.scale.out_width;
-	image.params.height       = render.scale.out_height;
-	image.params.pixel_format = PixelFormat::BGRX32_ByteArray;
-	image.pitch               = render.scale.out_pitch;
-
-	image.image_data = reinterpret_cast<uint8_t*>(render.dest);
-
-	// 32-bit BGRX images will always be processed in-place, so we don't
-	// care about the returned `RenderedImage` object (it's the same as the
-	// input image).
-	render.deinterlacer->DeinterlaceInPlace(image, render.deinterlacing_strength);
-}
-
 // Latch the just-finished frame's source pixels into
 // `render.last_complete_source` so screenshots / video capture and pause-time
 // re-scale can read a clean, complete frame instead of the live
@@ -388,19 +210,127 @@ static void latch_last_complete_source()
 	render.last_complete_source.populated = true;
 }
 
+void RENDER_MaybeUploadFrame()
+{
+	if (!render.active) {
+		return;
+	}
+	if (!render.frame_dirty.IsUploadPending()) {
+		return;
+	}
+
+	const auto& latch = render.last_complete_source;
+
+	// After a geometry change the latched bytes still describe the
+	// previous video mode; wait for the first freshly latched frame.
+	if (!latch.valid) {
+		return;
+	}
+
+	const auto width      = latch.src.width;
+	const auto height     = latch.src.height;
+	const auto num_pixels = width * height;
+
+	// The latch rows are tightly packed, so the whole frame can be
+	// expanded in one go
+	auto* dst = render.scale.out_buf.data();
+
+	switch (latch.src.pixel_format) {
+	case PixelFormat::Indexed8: {
+		std::array<uint32_t, NumVgaColors> palette_lut = {};
+
+		for (auto i = 0; i < NumVgaColors; ++i) {
+			const auto& c = latch.palette[i];
+			palette_lut[i] = MakeBgrx32PaletteEntry(c.red, c.green, c.blue);
+		}
+
+		ExpandIndexed8ToBgrx32(reinterpret_cast<const uint8_t*>(
+		                               latch.cache.data()),
+		                       dst,
+		                       num_pixels,
+		                       palette_lut.data());
+	} break;
+
+	case PixelFormat::RGB555_Packed16:
+		ExpandRgb555ToBgrx32(reinterpret_cast<const uint16_t*>(
+		                             latch.cache.data()),
+		                     dst,
+		                     num_pixels);
+		break;
+
+	case PixelFormat::RGB565_Packed16:
+		ExpandRgb565ToBgrx32(reinterpret_cast<const uint16_t*>(
+		                             latch.cache.data()),
+		                     dst,
+		                     num_pixels);
+		break;
+
+	case PixelFormat::BGR24_ByteArray:
+		ExpandBgr24ToBgrx32(reinterpret_cast<const uint8_t*>(
+		                            latch.cache.data()),
+		                    dst,
+		                    num_pixels);
+		break;
+
+	case PixelFormat::BGRX32_ByteArray:
+		CopyBgrx32(latch.cache.data(), dst, num_pixels);
+		break;
+
+	default:
+		E_Exit("RENDER: Invalid pixel_format %u",
+		       static_cast<uint8_t>(latch.src.pixel_format));
+	}
+
+	// FMV deinterlacing happens on the upload buffer, in place. That's
+	// fine here: the buffer is fully regenerated from the latch on every
+	// upload, so nothing accumulates, and the latch itself is never
+	// modified.
+	if (is_deinterlacing()) {
+		RenderedImage image = {};
+
+		image.params              = latch.src;
+		image.params.pixel_format = PixelFormat::BGRX32_ByteArray;
+
+		image.pitch = width * static_cast<int>(sizeof(uint32_t));
+
+		image.image_data = reinterpret_cast<uint8_t*>(dst);
+
+		render.deinterlacer->DeinterlaceInPlace(image,
+		                                        render.deinterlacing_strength);
+	}
+
+	GFX_UploadFrame(dst,
+	                width,
+	                height,
+	                width * static_cast<int>(sizeof(uint32_t)),
+	                latch.src.double_width,
+	                latch.src.double_height,
+	                latch.src.video_mode);
+
+	render.frame_dirty.NotifyUploaded();
+}
+
 void RENDER_EndUpdate(const bool abort)
 {
 	if (!render.render_in_progress) {
 		return;
 	}
 
-	RENDER_DrawLine = empty_line_handler;
-
 	// Latch the just-finished frame before any consumer (capture,
-	// deinterlace) runs, so anything that reads via the latch sees the
-	// fresh frame, not the previous one.
-	if (!abort) {
+	// present-time expansion) runs, so anything that reads via the latch
+	// sees the fresh frame, not the previous one.
+	//
+	// The latch copy and the generation bump are dirty-gated; captures
+	// below are NOT. A stale-but-identical latch is correct for clean
+	// frames, and AVI timing depends on one captured frame per DOS frame.
+	//
+	// An aborted scanout must NOT clear the dirty flag (see the lifecycle
+	// comment in frame_dirty_tracker.h): its lines are already in the
+	// source cache, so they'd otherwise never be latched and displayed.
+	//
+	if (!abort && render.frame_dirty.IsDirty()) {
 		latch_last_complete_source();
+		render.frame_dirty.NotifyLatched();
 	}
 
 	// Two gates on captures:
@@ -420,15 +350,12 @@ void RENDER_EndUpdate(const bool abort)
 		handle_capture_frame();
 	}
 
-	// Only deinterlace the output if the frame has changed
-	if (is_deinterlacing() && render.updating_frame) {
-		deinterlace_rendered_output();
-	}
-
+	// Triggers the frame present in 'dos-rate' presentation mode (which
+	// in turn runs the present-time expansion and upload when the frame
+	// was dirty)
 	GFX_EndUpdate();
 
 	render.render_in_progress = false;
-	render.updating_frame     = false;
 }
 
 // Repaint the held frame at the current render geometry without
@@ -486,9 +413,9 @@ void RENDER_RescaleLastFrame()
 		RENDER_EndUpdate(true);
 	}
 
-	// Force every line as changed so the scaler rewrites the full
-	// output (otherwise the per-line diff cache may skip lines).
-	render.scale.clear_cache = true;
+	// Force a full redraw: the end-of-frame replay must rewrite the
+	// complete output even if the fed rows happen to match the cache.
+	render.frame_dirty.ForceRedraw();
 
 	if (!RENDER_StartUpdate()) {
 		return;
@@ -536,31 +463,11 @@ static void render_reset()
 	// driver operating in a different thread or process.
 	std::lock_guard<std::mutex> guard(render_reset_mutex);
 
-	int render_width_px = render.src.width;
-	bool double_width   = render.src.double_width;
-	bool double_height  = render.src.double_height;
+	const auto double_width  = render.src.double_width;
+	const auto double_height = render.src.double_height;
 
-	auto scaler = &Scale1x;
-
-	if (double_height && double_width) {
-		scaler = &Scale2x;
-	} else if (double_width) {
-		scaler = &ScaleHoriz2x;
-	} else if (double_height) {
-		scaler = &ScaleVert2x;
-	} else {
-		scaler = &Scale1x;
-	}
-
-	render.scale.y_scale = scaler->y_scale;
-
-	if ((render_width_px * scaler->x_scale > ScalerMaxWidth) ||
-	    (render.src.height * scaler->y_scale > ScalerMaxHeight)) {
-		scaler = &Scale1x;
-	}
-
-	render_width_px *= scaler->x_scale;
-	const auto render_height_px = render.src.height * scaler->y_scale;
+	const auto render_width_px = render.src.width * (double_width ? 2 : 1);
+	const auto render_height_px = render.src.height * (double_height ? 2 : 1);
 
 	const auto render_pixel_aspect_ratio = render.src.pixel_aspect_ratio;
 
@@ -572,36 +479,22 @@ static void render_reset()
 	            render.src.video_mode,
 	            &render_callback);
 
-	// Set up scaler variables
 	switch (render.src.pixel_format) {
 	case PixelFormat::Indexed8:
-		render.scale.line_handler         = scaler->line_handlers[0];
-		render.scale.line_palette_handler = scaler->line_handlers[5];
-		render.scale.cache_pitch          = render.src.width * 1;
+		render.scale.cache_pitch = render.src.width * 1;
 		break;
 
 	case PixelFormat::RGB555_Packed16:
-		render.scale.line_handler         = scaler->line_handlers[1];
-		render.scale.line_palette_handler = nullptr;
-		render.scale.cache_pitch          = render.src.width * 2;
-		break;
-
 	case PixelFormat::RGB565_Packed16:
-		render.scale.line_handler         = scaler->line_handlers[2];
-		render.scale.line_palette_handler = nullptr;
-		render.scale.cache_pitch          = render.src.width * 2;
+		render.scale.cache_pitch = render.src.width * 2;
 		break;
 
 	case PixelFormat::BGR24_ByteArray:
-		render.scale.line_handler         = scaler->line_handlers[3];
-		render.scale.line_palette_handler = nullptr;
-		render.scale.cache_pitch          = render.src.width * 3;
+		render.scale.cache_pitch = render.src.width * 3;
 		break;
 
 	case PixelFormat::BGRX32_ByteArray:
-		render.scale.line_handler         = scaler->line_handlers[4];
-		render.scale.line_palette_handler = nullptr;
-		render.scale.cache_pitch          = render.src.width * 4;
+		render.scale.cache_pitch = render.src.width * 4;
 		break;
 
 	default:
@@ -609,19 +502,17 @@ static void render_reset()
 		       static_cast<uint8_t>(render.src.pixel_format));
 	}
 
-	// Reset the palette change detection to its initial value
-	render.palette.first   = 0;
-	render.palette.last    = 255;
-	render.palette.changed = false;
-	memset(render.palette.modified, 0, sizeof(render.palette.modified));
+	// A reset can land mid-scanout (window events can fire
+	// `GFX_CallbackReset` while line events are in flight); the in-flight
+	// frame keeps writing into the source cache. The current row is
+	// deliberately NOT reset, so the remaining lines land at their real
+	// rows.
 
-	// Finish this frame using a copy only handler
-	RENDER_DrawLine        = finish_line_handler;
-	render.scale.out_write = nullptr;
+	// The output geometry or the palette may have changed: force a full
+	// re-expansion and upload of the held frame.
+	render.frame_dirty.ForceRedraw();
 
-	// Signal the next frame to first reinit the cache
-	render.scale.clear_cache = true;
-	render.active            = true;
+	render.active = true;
 }
 
 static void render_callback(GFX_CallbackFunctions_t function)
@@ -631,11 +522,10 @@ static void render_callback(GFX_CallbackFunctions_t function)
 		return;
 
 	} else if (function == GFX_CallbackRedraw) {
-		render.scale.clear_cache = true;
+		render.frame_dirty.ForceRedraw();
 		return;
 
 	} else if (function == GFX_CallbackReset) {
-		GFX_EndUpdate();
 		render_reset();
 
 	} else {

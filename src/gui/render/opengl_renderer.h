@@ -56,10 +56,11 @@ public:
 	std::string GetCurrentSymbolicShaderDescriptor() override;
 	ShaderDescriptor GetCurrentShaderDescriptor() override;
 
-	void StartFrame(uint32_t*& pixels_out, int& pitch_out) override;
-	void EndFrame() override;
+	void UploadFrame(const uint32_t* pixels, const int width_px,
+	                 const int height_px, const int pitch_bytes,
+	                 const bool double_width, const bool double_height,
+	                 const VideoMode& video_mode) override;
 
-	void PrepareFrame() override;
 	void PresentFrame() override;
 
 	void SetVsync(const bool is_enabled) override;
@@ -87,8 +88,9 @@ private:
 	bool InitRenderer();
 	void RecreateInputTexture();
 
-	void MaybeUpdateRenderSize(const int new_render_width_px,
-	                           const int new_render_height_px);
+	void MaybeUpdateRenderSize(const int new_width_px, const int new_height_px,
+	                           const bool new_double_width,
+	                           const bool new_double_height);
 
 	SetShaderResult SetShaderInternal(const std::string& symbolic_shader_descriptor);
 
@@ -104,26 +106,16 @@ private:
 
 	GLint max_texture_size_px = 0;
 
-	// The current framebuffer we render the emulated video output into
-	// (contains the "work-in-progress" next frame).
-	//
-	// The framebuffers contain 32-bit pixel data stored as a sequence of
-	// four packed 8-bit values in BGRX byte order (that's in memory order,
-	// so byte N is B, byte N+1 is G, byte N+2 is R).
-	//
-	std::vector<uint32_t> curr_framebuf = {};
-
-	// Contains the last fully rendered frame, waiting to be presented.
-	std::vector<uint32_t> last_framebuf = {};
-
-	// True if the last framebuffer has been updated since the last present
-	bool last_framebuf_dirty = false;
-
 	struct {
 		int width      = 0;
 		int height     = 0;
-		int pitch      = 0;
 		GLuint texture = 0;
+
+		// Additional doubling requested on top of the texture
+		// dimensions, performed by the shader pipeline's
+		// integer-upscale pre-pass
+		bool double_width  = false;
+		bool double_height = false;
 	} input_texture = {};
 
 	// Vertex buffer object

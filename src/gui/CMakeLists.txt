@@ -8,9 +8,9 @@ target_sources(dosboxcommon PRIVATE
   render/auto_image_adjustments.cpp
   render/auto_shader_switcher.cpp
   render/deinterlacer.cpp
+  render/format_convert.cpp
   render/opengl_renderer.cpp
   render/render.cpp
-  render/scaler/scalers.cpp
   render/sdl_renderer.cpp
   render/shader.cpp
   render/shader_manager.cpp

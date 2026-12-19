@@ -4,6 +4,8 @@
 #ifndef DOSBOX_RENDER_BACKEND_H
 #define DOSBOX_RENDER_BACKEND_H
 
+#include <cstdint>
+#include <cstring>
 #include <string>
 
 #include "gui/private/common.h"
@@ -78,38 +80,20 @@ public:
 	// Get the shader descriptor of the currently active shader.
 	virtual ShaderDescriptor GetCurrentShaderDescriptor() = 0;
 
-	// Called at the start of every unique frame (when there have been
-	// changes to the DOS framebuffer).
+	// Uploads one complete frame. `pixels` holds tightly packed 32-bit
+	// BGRX pixels at the source dimensions (baked-in VGA scaling
+	// included, no render-layer doubling); `double_width` and
+	// `double_height` request the additional doubling on top of that.
 	//
-	// Should return a writeable buffer for the video emulation to render
-	// the framebuffer image into. The buffer was sized for the current DOS
-	// video mode by a preceding `UpdateRenderSize()` call.
+	// Called once per present when the source frame has changed since the
+	// last upload.
 	//
-	// If a renderer implements a double buffering scheme, this call should
-	// return a pointer to the current render buffer.
-	//
-	// `pitch_out` is the number of bytes used to store a single row of
-	// pixel data, including optional padding bytes at the end of the row.
-	//
-	virtual void StartFrame(uint32_t*& pixels_out, int& pitch_out) = 0;
+	virtual void UploadFrame(const uint32_t* pixels, const int width_px,
+	                         const int height_px, const int pitch_bytes,
+	                         const bool double_width, const bool double_height,
+	                         const VideoMode& video_mode) = 0;
 
-	// Called at the end of every frame. There is a matching EndUpdate()
-	// call for every StartUpdate() call.
-	//
-	// If a renderer implements a double buffering scheme, this call should
-	// swap the "current" and "last" buffers.
-	//
-	virtual void EndFrame() = 0;
-
-	// Prepares the frame for presentation (e.g., by uploading it to
-	// GPU memory).
-	//
-	// If a renderer implements a double buffering scheme, this call should
-	// prepare the "last" buffer for presentation.
-	//
-	virtual void PrepareFrame() = 0;
-
-	// Presents the frame prepared for presentation by PrepareFrame().
+	// Presents the last uploaded frame.
 	virtual void PresentFrame() = 0;
 
 	// Enables or disables vsync.
