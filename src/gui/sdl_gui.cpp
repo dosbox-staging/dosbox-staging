@@ -38,6 +38,9 @@
 #include "misc/notifications.h"
 #include "misc/support.h"
 #include "misc/video.h"
+#if defined(__ANDROID__)
+#include "platform/android/android.h"
+#endif
 #include "utils/checks.h"
 #include "utils/env_utils.h"
 #include "utils/math_utils.h"
@@ -2658,6 +2661,11 @@ bool GFX_PollAndHandleEvents()
 				qe.text = event.text.text;
 			}
 			debugger_event_queue.push(std::move(qe));
+			continue;
+		}
+#endif
+#if defined(__ANDROID__)
+		if (Android::HandleEvent(event)) {
 			continue;
 		}
 #endif

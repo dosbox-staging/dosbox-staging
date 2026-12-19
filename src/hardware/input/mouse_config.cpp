@@ -552,9 +552,13 @@ static void init_mouse_config_settings(SectionProp& secprop)
 
 	// General configuration
 
-	auto prop_str = secprop.AddString("mouse_capture",
-	                                  Always,
-	                                  OptionCaptureType::OnClick);
+#if defined(__ANDROID__)
+	// Touch screens need the seamless mode
+	constexpr auto DefaultCapture = OptionCaptureType::Seamless;
+#else
+	constexpr auto DefaultCapture = OptionCaptureType::OnClick;
+#endif
+	auto prop_str = secprop.AddString("mouse_capture", Always, DefaultCapture);
 	assert(prop_str);
 	prop_str->SetValues({OptionCaptureType::Seamless,
 	                     OptionCaptureType::OnClick,

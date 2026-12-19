@@ -594,8 +594,16 @@ static void wait_for_pid(const int wait_pid)
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#if defined(__ANDROID__)
+#include "platform/android/android.h"
+#endif
+
 int main(int argc, char* argv[])
 {
+#if defined(__ANDROID__)
+	Android::Init();
+#endif
+
 	// Ensure we perform SDL cleanup and restore console settings at exit
 	atexit(quit_func);
 
