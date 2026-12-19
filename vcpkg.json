@@ -5,6 +5,11 @@
   "version": "0.84.0-alpha",
   "dependencies": [
     "asio",
+    {
+      "name": "directx-dxc",
+      "platform": "windows"
+    },
+    "glslang",
     "gtest",
     "iir1",
     "libmt32emu",
@@ -41,6 +46,7 @@
       "features": ["png"]
     },
     "speexdsp",
+    "spirv-cross",
     "zlib-ng",
     {
       "name": "pkgconf",
