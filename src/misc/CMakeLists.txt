@@ -26,7 +26,7 @@ elseif (DOSBOX_PLATFORM_MACOS)
   # Linux & macOS-only filesystem helpers
   target_sources(dosboxcommon PRIVATE fs_utils_posix.cpp)
 
-elseif (DOSBOX_PLATFORM_LINUX)
+elseif (DOSBOX_PLATFORM_LINUX OR DOSBOX_PLATFORM_ANDROID)
   # Linux & macOS-only filesystem helpers
   target_sources(dosboxcommon PRIVATE fs_utils_posix.cpp)
 

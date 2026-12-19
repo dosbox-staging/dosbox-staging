@@ -227,4 +227,12 @@ void Shader::SetUniform3f(const std::string& name, const float val1,
 	}
 }
 
-#endif
+#else
+
+// Shaders need the OpenGL renderer
+bool Shader::BuildShaderProgram([[maybe_unused]] const std::string& shader_source)
+{
+	return false;
+}
+
+#endif // C_OPENGL

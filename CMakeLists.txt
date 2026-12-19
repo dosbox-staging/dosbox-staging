@@ -172,6 +172,9 @@ elseif (APPLE)
   set(DOSBOX_PLATFORM_MACOS ON)
   set(MACOSX ON)
 
+elseif (ANDROID)
+  set(DOSBOX_PLATFORM_ANDROID ON)
+
 elseif (LINUX)
   set(DOSBOX_PLATFORM_LINUX ON)
 
@@ -334,7 +337,14 @@ endif()
 
 set(C_PER_PAGE_W_OR_X ON)
 
-option(OPT_OPENGL "Enable OpenGL render backend" ON)
+# Android only provides OpenGL ES; the OpenGL renderer requires desktop
+# OpenGL 3.3, so Android uses the SDL texture renderer for now.
+if (DOSBOX_PLATFORM_ANDROID)
+  set(OPT_OPENGL_DEFAULT OFF)
+else()
+  set(OPT_OPENGL_DEFAULT ON)
+endif()
+option(OPT_OPENGL "Enable OpenGL render backend" ${OPT_OPENGL_DEFAULT})
 if (OPT_OPENGL)
   set(C_OPENGL ON)
 endif()
@@ -366,7 +376,7 @@ option(OPT_XINPUT
 )
 
 # ManyMouse
-if (OPT_MANYMOUSE)
+if (OPT_MANYMOUSE AND NOT DOSBOX_PLATFORM_ANDROID)
   if (NOT HAVE_FD_ZERO)
     message(WARNING "ManyMouse requires FD_ZERO support")
 
@@ -490,7 +500,9 @@ find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
 find_package(SDL3_image CONFIG REQUIRED)
 find_package(iir REQUIRED)
 find_package(PNG REQUIRED)
-find_package(OpenGL REQUIRED)
+if (C_OPENGL)
+  find_package(OpenGL REQUIRED)
+endif()
 find_package(FluidSynth REQUIRED CONFIG)
 if (C_ALSA)
   find_package(ALSA REQUIRED)
@@ -499,7 +511,13 @@ endif()
 # SpeexDSP: vcpkg has no cmake config, only a .pc file
 pkg_check_modules(SPEEXDSP REQUIRED IMPORTED_TARGET speexdsp)
 
-add_executable(dosbox src/main.cpp src/dosbox.cpp)
+if (DOSBOX_PLATFORM_ANDROID)
+  # SDLActivity loads the program as a shared library named "main"
+  add_library(dosbox SHARED src/main.cpp src/dosbox.cpp)
+  set_target_properties(dosbox PROPERTIES OUTPUT_NAME main)
+else()
+  add_executable(dosbox src/main.cpp src/dosbox.cpp)
+endif()
 if (OPT_DEBUGGER)
   set_target_properties(dosbox PROPERTIES OUTPUT_NAME dosbox_with_debugger)
 endif()
