@@ -11,6 +11,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        CheckerboardDedither_Linearize
 #pragma wrap_mode0  ClampToEdge
 #pragma output_size VideoMode
@@ -25,6 +26,10 @@
 
 #define InputGamma       (CD_USE_GAMMA + 1.0)
 #define GAMMA_IN(color)  pow(color, vec3(InputGamma, InputGamma, InputGamma))
+
+uniform Params {
+	float CD_USE_GAMMA;
+};
 
 #if defined(VERTEX)
 
@@ -45,8 +50,6 @@ in vec2 v_texCoord;
 out vec4 FragColor;
 
 uniform sampler2D INPUT_TEXTURE_0;
-
-uniform float CD_USE_GAMMA;
 
 void main()
 {

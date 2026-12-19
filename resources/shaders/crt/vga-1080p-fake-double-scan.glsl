@@ -5,6 +5,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        Main_Pass1
 #pragma output_size Viewport
 
@@ -23,15 +24,26 @@
 
 /////////////////////////////////////////////////////////////////////////////
 
+uniform Params {
+	vec2 INPUT_SIZE_0;
+	vec2 OUTPUT_SIZE;
+
+	float PHOSPHOR_LAYOUT;
+	float SCANLINE_STRENGTH_MIN;
+	float SCANLINE_STRENGTH_MAX;
+	float COLOR_BOOST_EVEN;
+	float COLOR_BOOST_ODD;
+	float MASK_STRENGTH;
+	float GAMMA_INPUT;
+	float GAMMA_OUTPUT;
+};
+
 #if defined(VERTEX)
 
 layout (location = 0) in vec2 a_position;
 
 out vec2 v_texCoord;
 out vec2 prescale;
-
-uniform vec2 INPUT_SIZE_0;
-uniform vec2 OUTPUT_SIZE;
 
 void main()
 {
@@ -49,28 +61,12 @@ in vec2 prescale;
 
 out vec4 FragColor;
 
-uniform vec2 INPUT_SIZE_0;
 uniform sampler2D INPUT_TEXTURE_0;
-
-uniform vec2 OUTPUT_START_OFFSET;
-
-uniform float PHOSPHOR_LAYOUT;
-uniform float SCANLINE_STRENGTH_MIN;
-uniform float SCANLINE_STRENGTH_MAX;
-uniform float COLOR_BOOST_EVEN;
-uniform float COLOR_BOOST_ODD;
-uniform float MASK_STRENGTH;
-uniform float GAMMA_INPUT;
-uniform float GAMMA_OUTPUT;
 
 #define GAMMA_IN(color) pow(color, vec4(GAMMA_INPUT))
 
 // Macro for weights computing
-#define WEIGHT(w) \
-	if (w > 1.0) \
-		w = 1.0; \
-	w = 1.0 - w * w; \
-	w = w * w;
+#define WEIGHT(w) if (w > 1.0) w = 1.0; w = 1.0 - w * w; w = w * w;
 
 vec3 mask_weights(vec2 coord, float mask_intensity, int phosphor_layout)
 {
@@ -111,7 +107,7 @@ vec4 add_vga_overlay(vec4 color, float scanlineStrengthMin,
                      float color_boost_odd, float mask_strength)
 {
 	// scanlines
-	vec2 mask_coords = gl_FragCoord.xy - OUTPUT_START_OFFSET;
+	vec2 mask_coords = v_texCoord.xy / INPUT_SIZE_0 * OUTPUT_SIZE;
 
 	vec3 lum_factors = vec3(0.2126, 0.7152, 0.0722);
 	float luminance  = dot(lum_factors, color.rgb);
@@ -142,7 +138,7 @@ vec4 add_vga_overlay(vec4 color, float scanlineStrengthMin,
 	return color;
 }
 
-vec4 tex2D_linear(in sampler2D sampler, in vec2 uv)
+vec4 tex2D_linear(in sampler2D tex, in vec2 uv)
 {
 
 	// subtract 0.5 here and add it again after the floor to centre the texel
@@ -155,10 +151,10 @@ vec4 tex2D_linear(in sampler2D sampler, in vec2 uv)
 
 	vec2 invTexSize = 1.0 / INPUT_SIZE_0;
 
-	vec4 c_s0t0 = GAMMA_IN(texture(sampler, s0t0 * invTexSize));
-	vec4 c_s0t1 = GAMMA_IN(texture(sampler, s0t1 * invTexSize));
-	vec4 c_s1t0 = GAMMA_IN(texture(sampler, s1t0 * invTexSize));
-	vec4 c_s1t1 = GAMMA_IN(texture(sampler, s1t1 * invTexSize));
+	vec4 c_s0t0 = GAMMA_IN(texture(tex, s0t0 * invTexSize));
+	vec4 c_s0t1 = GAMMA_IN(texture(tex, s0t1 * invTexSize));
+	vec4 c_s1t0 = GAMMA_IN(texture(tex, s1t0 * invTexSize));
+	vec4 c_s1t1 = GAMMA_IN(texture(tex, s1t1 * invTexSize));
 
 	vec2 weight = fract(texCoord);
 

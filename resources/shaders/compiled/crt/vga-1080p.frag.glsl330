@@ -1,0 +1,174 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+    vec2 OUTPUT_SIZE;
+    float SPOT_WIDTH;
+    float SPOT_HEIGHT;
+    float PHOSPHOR_LAYOUT;
+    float SCANLINE_STRENGTH_MIN;
+    float SCANLINE_STRENGTH_MAX;
+    float COLOR_BOOST_EVEN;
+    float COLOR_BOOST_ODD;
+    float MASK_STRENGTH;
+    float GAMMA_INPUT;
+    float GAMMA_OUTPUT;
+} _113;
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+in vec2 v_texCoord;
+in vec4 sourceSize;
+in vec2 onex;
+in vec2 oney;
+layout(location = 0) out vec4 FragColor;
+
+vec3 mask_weights(vec2 coord, float mask_intensity, int phosphor_layout)
+{
+    vec3 weights = vec3(1.0);
+    float on = 1.0;
+    float off = 1.0 - mask_intensity;
+    vec3 green = vec3(off, on, off);
+    vec3 magenta = vec3(on, off, on);
+    vec3 aperture_weights = mix(magenta, green, vec3(floor(mod(coord.x, 2.0))));
+    if (phosphor_layout == 0)
+    {
+        return weights;
+    }
+    else
+    {
+        if (phosphor_layout == 1)
+        {
+            weights = aperture_weights;
+            return weights;
+        }
+        else
+        {
+            if (phosphor_layout == 2)
+            {
+                vec3 inverse_aperture = mix(green, magenta, vec3(floor(mod(coord.x, 2.0))));
+                weights = mix(aperture_weights, inverse_aperture, vec3(floor(mod(coord.y, 2.0))));
+                return weights;
+            }
+            else
+            {
+                return weights;
+            }
+        }
+    }
+}
+
+vec4 add_vga_overlay(inout vec4 color, float scanlineStrengthMin, float scanlineStrengthMax, float color_boost_even, float color_boost_odd, float mask_strength)
+{
+    vec2 mask_coords = v_texCoord * _113.OUTPUT_SIZE;
+    vec3 lum_factors = vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875);
+    float luminance = dot(lum_factors, color.xyz);
+    float even_odd = floor(mod(mask_coords.y, 2.0));
+    float dim_factor = mix(1.0 - scanlineStrengthMax, 1.0 - scanlineStrengthMin, luminance);
+    float scanline_dim = clamp(even_odd + dim_factor, 0.0, 1.0);
+    vec4 _148 = color;
+    vec3 _150 = _148.xyz * vec3(scanline_dim);
+    color.x = _150.x;
+    color.y = _150.y;
+    color.z = _150.z;
+    vec4 _165 = color;
+    vec3 _167 = _165.xyz * mix(vec3(color_boost_even), vec3(color_boost_odd), vec3(even_odd));
+    color.x = _167.x;
+    color.y = _167.y;
+    color.z = _167.z;
+    float saturation = mix(1.2000000476837158203125, 1.0299999713897705078125, even_odd);
+    float l = length(color);
+    color.x = pow(color.x + 1.0000000116860974230803549289703e-07, saturation);
+    color.y = pow(color.y + 1.0000000116860974230803549289703e-07, saturation);
+    color.z = pow(color.z + 1.0000000116860974230803549289703e-07, saturation);
+    color = normalize(color) * l;
+    vec2 param = mask_coords;
+    float param_1 = mask_strength;
+    int param_2 = int(_113.PHOSPHOR_LAYOUT);
+    vec4 _216 = color;
+    vec3 _218 = _216.xyz * mask_weights(param, param_1, param_2);
+    color.x = _218.x;
+    color.y = _218.y;
+    color.z = _218.z;
+    return color;
+}
+
+void main()
+{
+    vec2 coords = v_texCoord * sourceSize.xy;
+    vec2 pixel_center = floor(coords) + vec2(0.5);
+    vec2 texture_coords = pixel_center * sourceSize.zw;
+    vec4 color = pow(texture(INPUT_TEXTURE_0, texture_coords), vec4(_113.GAMMA_INPUT));
+    float dx = coords.x - pixel_center.x;
+    float h_weight_00 = dx / _113.SPOT_WIDTH;
+    if (h_weight_00 > 1.0)
+    {
+        h_weight_00 = 1.0;
+    }
+    h_weight_00 = 1.0 - (h_weight_00 * h_weight_00);
+    h_weight_00 *= h_weight_00;
+    color *= vec4(h_weight_00);
+    vec2 coords01;
+    if (dx > 0.0)
+    {
+        coords01 = onex;
+        dx = 1.0 - dx;
+    }
+    else
+    {
+        coords01 = -onex;
+        dx = 1.0 + dx;
+    }
+    vec4 colorNB = pow(texture(INPUT_TEXTURE_0, texture_coords + coords01), vec4(_113.GAMMA_INPUT));
+    float h_weight_01 = dx / _113.SPOT_WIDTH;
+    if (h_weight_01 > 1.0)
+    {
+        h_weight_01 = 1.0;
+    }
+    h_weight_01 = 1.0 - (h_weight_01 * h_weight_01);
+    h_weight_01 *= h_weight_01;
+    color += (colorNB * vec4(h_weight_01));
+    float dy = coords.y - pixel_center.y;
+    float v_weight_00 = dy / _113.SPOT_HEIGHT;
+    if (v_weight_00 > 1.0)
+    {
+        v_weight_00 = 1.0;
+    }
+    v_weight_00 = 1.0 - (v_weight_00 * v_weight_00);
+    v_weight_00 *= v_weight_00;
+    color *= vec4(v_weight_00);
+    vec2 coords10;
+    if (dy > 0.0)
+    {
+        coords10 = oney;
+        dy = 1.0 - dy;
+    }
+    else
+    {
+        coords10 = -oney;
+        dy = 1.0 + dy;
+    }
+    colorNB = pow(texture(INPUT_TEXTURE_0, texture_coords + coords10), vec4(_113.GAMMA_INPUT));
+    float v_weight_10 = dy / _113.SPOT_HEIGHT;
+    if (v_weight_10 > 1.0)
+    {
+        v_weight_10 = 1.0;
+    }
+    v_weight_10 = 1.0 - (v_weight_10 * v_weight_10);
+    v_weight_10 *= v_weight_10;
+    color += (colorNB * vec4(v_weight_10 * h_weight_00, v_weight_10 * h_weight_00, v_weight_10 * h_weight_00, v_weight_10 * h_weight_00));
+    colorNB = pow(texture(INPUT_TEXTURE_0, (texture_coords + coords01) + coords10), vec4(_113.GAMMA_INPUT));
+    color += (colorNB * vec4(v_weight_10 * h_weight_01, v_weight_10 * h_weight_01, v_weight_10 * h_weight_01, v_weight_10 * h_weight_01));
+    vec4 param = color;
+    float param_1 = _113.SCANLINE_STRENGTH_MIN;
+    float param_2 = _113.SCANLINE_STRENGTH_MAX;
+    float param_3 = _113.COLOR_BOOST_EVEN;
+    float param_4 = _113.COLOR_BOOST_ODD;
+    float param_5 = _113.MASK_STRENGTH;
+    vec4 _464 = add_vga_overlay(param, param_1, param_2, param_3, param_4, param_5);
+    color = _464;
+    color = pow(color, vec4(1.0 / _113.GAMMA_OUTPUT));
+    FragColor = clamp(color, vec4(0.0), vec4(1.0));
+}
+

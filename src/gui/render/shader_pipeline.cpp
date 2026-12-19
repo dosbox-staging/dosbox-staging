@@ -681,7 +681,6 @@ void ShaderPipeline::UpdateTextureUniforms(const std::vector<ShaderPass>::iterat
 
 	const auto& out_viewport = pass->out_viewport;
 
-	shader.SetUniform2f("OUTPUT_START_OFFSET", out_viewport.x, out_viewport.y);
 	shader.SetUniform2f("OUTPUT_SIZE", out_viewport.w, out_viewport.h);
 }
 

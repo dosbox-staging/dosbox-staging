@@ -1,0 +1,17 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    float CD_USE_GAMMA;
+} _24;
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+layout(location = 0) out vec4 FragColor;
+in vec2 v_texCoord;
+
+void main()
+{
+    FragColor = vec4(pow(texture(INPUT_TEXTURE_0, v_texCoord).xyz, vec3(_24.CD_USE_GAMMA + 1.0, _24.CD_USE_GAMMA + 1.0, _24.CD_USE_GAMMA + 1.0)), 1.0);
+}
+

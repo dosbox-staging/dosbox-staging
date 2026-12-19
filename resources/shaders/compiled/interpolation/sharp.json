@@ -1,0 +1,48 @@
+{
+  "uniform_block": {
+    "name": "Params",
+    "size_bytes": 16,
+    "uniforms": [
+      {
+        "name": "INPUT_SIZE_0",
+        "type": "vec2",
+        "offset_bytes": 0,
+        "size_bytes": 8
+      },
+      {
+        "name": "OUTPUT_SIZE",
+        "type": "vec2",
+        "offset_bytes": 8,
+        "size_bytes": 8
+      }
+    ]
+  },
+  "vertex": {
+    "samplers": [],
+    "uses_uniform_block": true
+  },
+  "fragment": {
+    "samplers": [
+      "INPUT_TEXTURE_0"
+    ],
+    "uses_uniform_block": true
+  },
+  "entry_points": {
+    "spirv": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "msl": {
+      "vertex": "main0",
+      "fragment": "main0"
+    },
+    "dxil": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "glsl330": {
+      "vertex": "main",
+      "fragment": "main"
+    }
+  }
+}

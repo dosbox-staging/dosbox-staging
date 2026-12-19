@@ -1,0 +1,319 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+    float XBR_EQ_THRESHOLD;
+    float XBR_LV2_COEFFICIENT;
+    float XBR_CORNER_TYPE;
+} _63;
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+in vec2 v_texCoord;
+in vec4 t1;
+in vec4 t2;
+in vec4 t3;
+in vec4 t4;
+in vec4 t5;
+in vec4 t6;
+in vec4 t7;
+layout(location = 0) out vec4 FragColor;
+
+vec4 diff(vec4 A, vec4 B)
+{
+    return vec4(notEqual(A, B));
+}
+
+vec4 df(vec4 A, vec4 B)
+{
+    return abs(A - B);
+}
+
+vec4 eq(vec4 A, vec4 B)
+{
+    vec4 param = A;
+    vec4 param_1 = B;
+    return step(df(param, param_1), vec4(_63.XBR_EQ_THRESHOLD));
+}
+
+vec4 neq(vec4 A, vec4 B)
+{
+    vec4 param = A;
+    vec4 param_1 = B;
+    return vec4(1.0) - eq(param, param_1);
+}
+
+vec4 wd(vec4 a, vec4 b, vec4 c, vec4 d, vec4 e, vec4 f, vec4 g, vec4 h)
+{
+    vec4 param = a;
+    vec4 param_1 = b;
+    vec4 param_2 = a;
+    vec4 param_3 = c;
+    vec4 param_4 = d;
+    vec4 param_5 = e;
+    vec4 param_6 = d;
+    vec4 param_7 = f;
+    vec4 param_8 = g;
+    vec4 param_9 = h;
+    return (((df(param, param_1) + df(param_2, param_3)) + df(param_4, param_5)) + df(param_6, param_7)) + (df(param_8, param_9) * 4.0);
+}
+
+void main()
+{
+    vec2 fp = fract(v_texCoord * _63.INPUT_SIZE_0);
+    vec3 A1 = texture(INPUT_TEXTURE_0, t1.xw).xyz;
+    vec3 B1 = texture(INPUT_TEXTURE_0, t1.yw).xyz;
+    vec3 C1 = texture(INPUT_TEXTURE_0, t1.zw).xyz;
+    vec3 A = texture(INPUT_TEXTURE_0, t2.xw).xyz;
+    vec3 B = texture(INPUT_TEXTURE_0, t2.yw).xyz;
+    vec3 C = texture(INPUT_TEXTURE_0, t2.zw).xyz;
+    vec3 D = texture(INPUT_TEXTURE_0, t3.xw).xyz;
+    vec3 E = texture(INPUT_TEXTURE_0, t3.yw).xyz;
+    vec3 F = texture(INPUT_TEXTURE_0, t3.zw).xyz;
+    vec3 G = texture(INPUT_TEXTURE_0, t4.xw).xyz;
+    vec3 H = texture(INPUT_TEXTURE_0, t4.yw).xyz;
+    vec3 I = texture(INPUT_TEXTURE_0, t4.zw).xyz;
+    vec3 G5 = texture(INPUT_TEXTURE_0, t5.xw).xyz;
+    vec3 H5 = texture(INPUT_TEXTURE_0, t5.yw).xyz;
+    vec3 I5 = texture(INPUT_TEXTURE_0, t5.zw).xyz;
+    vec3 A0 = texture(INPUT_TEXTURE_0, t6.xy).xyz;
+    vec3 D0 = texture(INPUT_TEXTURE_0, t6.xz).xyz;
+    vec3 G0 = texture(INPUT_TEXTURE_0, t6.xw).xyz;
+    vec3 C4 = texture(INPUT_TEXTURE_0, t7.xy).xyz;
+    vec3 F4 = texture(INPUT_TEXTURE_0, t7.xz).xyz;
+    vec3 I4 = texture(INPUT_TEXTURE_0, t7.xw).xyz;
+    vec4 b = vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875) * mat4x3(vec3(B), vec3(D), vec3(H), vec3(F));
+    vec4 c = vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875) * mat4x3(vec3(C), vec3(A), vec3(G), vec3(I));
+    vec4 e = vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875) * mat4x3(E, E, E, E);
+    vec4 d = b.yzwx;
+    vec4 f = b.wxyz;
+    vec4 g = c.zwxy;
+    vec4 h = b.zwxy;
+    vec4 i = c.wxyz;
+    vec4 i4 = vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875) * mat4x3(vec3(I4), vec3(C1), vec3(A0), vec3(G5));
+    vec4 i5 = vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875) * mat4x3(vec3(I5), vec3(C4), vec3(A1), vec3(G0));
+    vec4 h5 = vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875) * mat4x3(vec3(H5), vec3(F4), vec3(B1), vec3(D0));
+    vec4 f4 = h5.yzwx;
+    vec4 Ao = vec4(1.0, -1.0, -1.0, 1.0);
+    vec4 Bo = vec4(1.0, 1.0, -1.0, -1.0);
+    vec4 Co = vec4(1.5, 0.5, -0.5, 0.5);
+    vec4 Ax = vec4(1.0, -1.0, -1.0, 1.0);
+    vec4 Bx = vec4(0.5, 2.0, -0.5, -2.0);
+    vec4 Cx = vec4(1.0, 1.0, -0.5, 0.0);
+    vec4 Ay = vec4(1.0, -1.0, -1.0, 1.0);
+    vec4 By = vec4(2.0, 0.5, -2.0, -0.5);
+    vec4 Cy = vec4(2.0, 0.0, -1.0, 0.5);
+    vec4 fx = vec4(greaterThan((Ao * fp.y) + (Bo * fp.x), Co));
+    vec4 fx_l = vec4(greaterThan((Ax * fp.y) + (Bx * fp.x), Cx));
+    vec4 fx_u = vec4(greaterThan((Ay * fp.y) + (By * fp.x), Cy));
+    vec4 irlv1;
+    if (_63.XBR_CORNER_TYPE == 1.0)
+    {
+        vec4 param = e;
+        vec4 param_1 = f;
+        vec4 param_2 = e;
+        vec4 param_3 = h;
+        irlv1 = diff(param, param_1) * diff(param_2, param_3);
+    }
+    else
+    {
+        if (_63.XBR_CORNER_TYPE == 2.0)
+        {
+            vec4 param_4 = f;
+            vec4 param_5 = b;
+            vec4 param_6 = h;
+            vec4 param_7 = d;
+            vec4 param_8 = e;
+            vec4 param_9 = i;
+            vec4 param_10 = f;
+            vec4 param_11 = i4;
+            vec4 param_12 = h;
+            vec4 param_13 = i5;
+            vec4 param_14 = e;
+            vec4 param_15 = g;
+            vec4 param_16 = e;
+            vec4 param_17 = c;
+            irlv1 = (((neq(param_4, param_5) * neq(param_6, param_7)) + ((eq(param_8, param_9) * neq(param_10, param_11)) * neq(param_12, param_13))) + eq(param_14, param_15)) + eq(param_16, param_17);
+        }
+        else
+        {
+            if (_63.XBR_CORNER_TYPE == 3.0)
+            {
+                vec4 c1 = i4.yzwx;
+                vec4 g0 = i5.wxyz;
+                vec4 param_18 = f;
+                vec4 param_19 = b;
+                vec4 param_20 = h;
+                vec4 param_21 = d;
+                vec4 param_22 = e;
+                vec4 param_23 = i;
+                vec4 param_24 = f;
+                vec4 param_25 = i4;
+                vec4 param_26 = h;
+                vec4 param_27 = i5;
+                vec4 param_28 = e;
+                vec4 param_29 = g;
+                vec4 param_30 = e;
+                vec4 param_31 = c;
+                vec4 param_32 = f;
+                vec4 param_33 = f4;
+                vec4 param_34 = f;
+                vec4 param_35 = i;
+                vec4 param_36 = h;
+                vec4 param_37 = h5;
+                vec4 param_38 = h;
+                vec4 param_39 = i;
+                vec4 param_40 = h;
+                vec4 param_41 = g;
+                vec4 param_42 = f;
+                vec4 param_43 = c;
+                vec4 param_44 = b;
+                vec4 param_45 = c1;
+                vec4 param_46 = d;
+                vec4 param_47 = g0;
+                irlv1 = ((((neq(param_18, param_19) * neq(param_20, param_21)) + ((eq(param_22, param_23) * neq(param_24, param_25)) * neq(param_26, param_27))) + eq(param_28, param_29)) + eq(param_30, param_31)) * (((((diff(param_32, param_33) * diff(param_34, param_35)) + (diff(param_36, param_37) * diff(param_38, param_39))) + diff(param_40, param_41)) + diff(param_42, param_43)) + (eq(param_44, param_45) * eq(param_46, param_47)));
+            }
+            else
+            {
+                vec4 param_48 = f;
+                vec4 param_49 = b;
+                vec4 param_50 = f;
+                vec4 param_51 = c;
+                vec4 param_52 = h;
+                vec4 param_53 = d;
+                vec4 param_54 = h;
+                vec4 param_55 = g;
+                vec4 param_56 = e;
+                vec4 param_57 = i;
+                vec4 param_58 = f;
+                vec4 param_59 = f4;
+                vec4 param_60 = f;
+                vec4 param_61 = i4;
+                vec4 param_62 = h;
+                vec4 param_63 = h5;
+                vec4 param_64 = h;
+                vec4 param_65 = i5;
+                vec4 param_66 = e;
+                vec4 param_67 = g;
+                vec4 param_68 = e;
+                vec4 param_69 = c;
+                irlv1 = ((((neq(param_48, param_49) * neq(param_50, param_51)) + (neq(param_52, param_53) * neq(param_54, param_55))) + (eq(param_56, param_57) * ((neq(param_58, param_59) * neq(param_60, param_61)) + (neq(param_62, param_63) * neq(param_64, param_65))))) + eq(param_66, param_67)) + eq(param_68, param_69);
+            }
+        }
+    }
+    vec4 param_70 = e;
+    vec4 param_71 = g;
+    vec4 param_72 = d;
+    vec4 param_73 = g;
+    vec4 irlv2l = diff(param_70, param_71) * diff(param_72, param_73);
+    vec4 param_74 = e;
+    vec4 param_75 = c;
+    vec4 param_76 = b;
+    vec4 param_77 = c;
+    vec4 irlv2u = diff(param_74, param_75) * diff(param_76, param_77);
+    vec4 param_78 = e;
+    vec4 param_79 = c;
+    vec4 param_80 = g;
+    vec4 param_81 = i;
+    vec4 param_82 = h5;
+    vec4 param_83 = f4;
+    vec4 param_84 = h;
+    vec4 param_85 = f;
+    vec4 wd1 = wd(param_78, param_79, param_80, param_81, param_82, param_83, param_84, param_85);
+    vec4 param_86 = h;
+    vec4 param_87 = d;
+    vec4 param_88 = i5;
+    vec4 param_89 = f;
+    vec4 param_90 = i4;
+    vec4 param_91 = b;
+    vec4 param_92 = e;
+    vec4 param_93 = i;
+    vec4 wd2 = wd(param_86, param_87, param_88, param_89, param_90, param_91, param_92, param_93);
+    vec4 edri = step(wd1, wd2) * irlv1;
+    vec4 edr = step(wd1 + vec4(0.100000001490116119384765625), wd2) * step(vec4(0.5), irlv1);
+    vec4 param_94 = f;
+    vec4 param_95 = g;
+    vec4 param_96 = h;
+    vec4 param_97 = c;
+    vec4 edr_l = (step(df(param_94, param_95) * _63.XBR_LV2_COEFFICIENT, df(param_96, param_97)) * irlv2l) * edr;
+    vec4 param_98 = h;
+    vec4 param_99 = c;
+    vec4 param_100 = f;
+    vec4 param_101 = g;
+    vec4 edr_u = (step(df(param_98, param_99) * _63.XBR_LV2_COEFFICIENT, df(param_100, param_101)) * irlv2u) * edr;
+    bvec4 nc = notEqual((edr * (fx + (edr_l * fx_l))) + (edr_u * fx_u), vec4(0.0));
+    vec4 param_102 = e;
+    vec4 param_103 = f;
+    vec4 param_104 = e;
+    vec4 param_105 = h;
+    bvec4 px = lessThanEqual(df(param_102, param_103), df(param_104, param_105));
+    vec3 _851;
+    if (nc.x)
+    {
+        bvec3 _859 = bvec3(px.x);
+        _851 = vec3(_859.x ? F.x : H.x, _859.y ? F.y : H.y, _859.z ? F.z : H.z);
+    }
+    else
+    {
+        vec3 _864;
+        if (nc.y)
+        {
+            bvec3 _871 = bvec3(px.y);
+            _864 = vec3(_871.x ? B.x : F.x, _871.y ? B.y : F.y, _871.z ? B.z : F.z);
+        }
+        else
+        {
+            vec3 _877;
+            if (nc.z)
+            {
+                bvec3 _884 = bvec3(px.z);
+                _877 = vec3(_884.x ? D.x : B.x, _884.y ? D.y : B.y, _884.z ? D.z : B.z);
+            }
+            else
+            {
+                _877 = E;
+            }
+            _864 = _877;
+        }
+        _851 = _864;
+    }
+    vec3 res1 = _851;
+    vec3 _895;
+    if (nc.w)
+    {
+        bvec3 _902 = bvec3(px.w);
+        _895 = vec3(_902.x ? H.x : D.x, _902.y ? H.y : D.y, _902.z ? H.z : D.z);
+    }
+    else
+    {
+        vec3 _907;
+        if (nc.z)
+        {
+            bvec3 _914 = bvec3(px.z);
+            _907 = vec3(_914.x ? D.x : B.x, _914.y ? D.y : B.y, _914.z ? D.z : B.z);
+        }
+        else
+        {
+            vec3 _919;
+            if (nc.y)
+            {
+                bvec3 _926 = bvec3(px.y);
+                _919 = vec3(_926.x ? B.x : F.x, _926.y ? B.y : F.y, _926.z ? B.z : F.z);
+            }
+            else
+            {
+                _919 = E;
+            }
+            _907 = _919;
+        }
+        _895 = _907;
+    }
+    vec3 res2 = _895;
+    vec2 df12 = abs((vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875) * mat2x3(vec3(res1), vec3(res2))) - e.xy);
+    vec3 res = mix(res1, res2, vec3(step(df12.x, df12.y)));
+    FragColor.x = res.x;
+    FragColor.y = res.y;
+    FragColor.z = res.z;
+}
+

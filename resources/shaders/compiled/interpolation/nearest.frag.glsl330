@@ -1,0 +1,12 @@
+#version 330
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+layout(location = 0) out vec4 FragColor;
+in vec2 v_texCoord;
+
+void main()
+{
+    FragColor = texture(INPUT_TEXTURE_0, v_texCoord);
+}
+

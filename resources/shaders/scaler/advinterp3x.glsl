@@ -6,6 +6,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        Main_Pass1
 #pragma output_size Viewport
 
@@ -14,13 +15,15 @@
 
 */
 
+uniform Params {
+	vec2 INPUT_SIZE_0;
+};
+
 #if defined(VERTEX)
 
 layout (location = 0) in vec2 a_position;
 
 out vec2 v_texCoord;
-
-uniform vec2 INPUT_SIZE_0;
 
 void main()
 {
@@ -36,7 +39,6 @@ in vec2 v_texCoord;
 
 out vec4 FragColor;
 
-uniform vec2 INPUT_SIZE_0;
 uniform sampler2D INPUT_TEXTURE_0;
 
 vec3 getadvinterp3xtexel(vec2 coord)

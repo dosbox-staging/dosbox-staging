@@ -95,11 +95,11 @@ The following uniform are passed to the shader passes:
 - `OUTPUT_SIZE` — `vec2`; size of the output texture in pixels, or the viewport
   for the last pass. This uniform is always present.
 
-- `OUTPUT_START_OFFSET` — `vec2`; start offset of the output texture in pixels
-  relative to the window's framebuffer for the last pass; (0,0) for all
-  previous intermediate passes. Useful for ensuring screen-space drawing
-  aligns with the output image (e.g., for pixel mask overlays for RGB phosphor
-  emulation in CRT shaders). This uniform is always present.
+  For screen-space drawing that must align with the output image (e.g., pixel
+  mask overlays for RGB phosphor emulation in CRT shaders), use
+  `v_texCoord * OUTPUT_SIZE` as the pixel position, where `v_texCoord` goes
+  from 0 to 1 across the output. Don't use `gl_FragCoord`: it counts from a
+  corner of the window, and from a different corner on each API.
 
 The shader's parameters that can be customised in the presets are also set via
 uniforms; see the description of the `parameter` custom shader pragma below

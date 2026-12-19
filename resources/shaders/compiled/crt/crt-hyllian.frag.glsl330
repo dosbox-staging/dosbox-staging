@@ -1,0 +1,262 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+    vec2 OUTPUT_SIZE;
+    float BEAM_PROFILE;
+    float HFILTER_PROFILE;
+    float BEAM_MIN_WIDTH;
+    float BEAM_MAX_WIDTH;
+    float SCANLINES_STRENGTH;
+    float COLOR_BOOST;
+    float SHARPNESS_HACK;
+    float PHOSPHOR_LAYOUT;
+    float MASK_INTENSITY;
+    float CRT_ANTI_RINGING;
+    float INPUT_GAMMA;
+    float OUTPUT_GAMMA;
+    float VSCANLINES;
+} _372;
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+in vec2 v_texCoord;
+layout(location = 0) out vec4 FragColor;
+
+vec4 get_beam_profile()
+{
+    vec4 bp = vec4(_372.SCANLINES_STRENGTH, _372.BEAM_MIN_WIDTH, _372.BEAM_MAX_WIDTH, _372.COLOR_BOOST);
+    if (_372.BEAM_PROFILE == 1.0)
+    {
+        bp = vec4(0.62000000476837158203125, 1.0, 1.0, 1.39999997615814208984375);
+    }
+    if (_372.BEAM_PROFILE == 2.0)
+    {
+        bp = vec4(0.7200000286102294921875, 1.0, 1.0, 1.2000000476837158203125);
+    }
+    return bp;
+}
+
+mat4 get_hfilter_profile()
+{
+    float bf = 0.0;
+    float cf = 0.0;
+    if (_372.HFILTER_PROFILE == 1.0)
+    {
+        bf = 0.0;
+        cf = 0.5;
+    }
+    return mat4(vec4(((-bf) - (6.0 * cf)) / 6.0, ((3.0 * bf) + (12.0 * cf)) / 6.0, (((-3.0) * bf) - (6.0 * cf)) / 6.0, bf / 6.0), vec4(((12.0 - (9.0 * bf)) - (6.0 * cf)) / 6.0, (((-18.0) + (12.0 * bf)) + (6.0 * cf)) / 6.0, 0.0, (6.0 - (2.0 * bf)) / 6.0), vec4((-((12.0 - (9.0 * bf)) - (6.0 * cf))) / 6.0, ((18.0 - (15.0 * bf)) - (12.0 * cf)) / 6.0, ((3.0 * bf) + (6.0 * cf)) / 6.0, bf / 6.0), vec4((bf + (6.0 * cf)) / 6.0, -cf, 0.0, 0.0));
+}
+
+vec3 mask_weights(vec2 coord, float mask_intensity, int phosphor_layout)
+{
+    vec3 weights = vec3(1.0);
+    float on = 1.0;
+    float off = 1.0 - mask_intensity;
+    vec3 red = vec3(on, off, off);
+    vec3 green = vec3(off, on, off);
+    vec3 blue = vec3(off, off, on);
+    vec3 magenta = vec3(on, off, on);
+    vec3 yellow = vec3(on, on, off);
+    vec3 cyan = vec3(off, on, on);
+    vec3 black = vec3(off);
+    vec3 white = vec3(on);
+    int z = 0;
+    vec3 aperture_weights = mix(magenta, green, vec3(floor(mod(coord.x, 2.0))));
+    if (phosphor_layout == 0)
+    {
+        return weights;
+    }
+    else
+    {
+        if (phosphor_layout == 1)
+        {
+            weights = aperture_weights;
+            return weights;
+        }
+        else
+        {
+            if (phosphor_layout == 2)
+            {
+                vec3 inverse_aperture = mix(green, magenta, vec3(floor(mod(coord.x, 2.0))));
+                weights = mix(aperture_weights, inverse_aperture, vec3(floor(mod(coord.y, 2.0))));
+                return weights;
+            }
+            else
+            {
+                if (phosphor_layout == 4)
+                {
+                    weights = mix(yellow, blue, vec3(floor(mod(coord.x, 2.0))));
+                    return weights;
+                }
+                else
+                {
+                    int w;
+                    if (phosphor_layout == 9)
+                    {
+                        vec3 big_ap_rgb[4] = vec3[](red, yellow, cyan, blue);
+                        w = int(floor(mod(coord.x, 4.0)));
+                        weights = big_ap_rgb[w];
+                        return weights;
+                    }
+                    else
+                    {
+                        if (phosphor_layout == 11)
+                        {
+                            vec3 delta_1_1[4] = vec3[](red, green, blue, black);
+                            vec3 delta_1_2[4] = vec3[](blue, black, red, green);
+                            w = int(floor(mod(coord.y, 2.0)));
+                            z = int(floor(mod(coord.x, 4.0)));
+                            vec3 _196;
+                            if (w == 1)
+                            {
+                                _196 = delta_1_1[z];
+                            }
+                            else
+                            {
+                                _196 = delta_1_2[z];
+                            }
+                            weights = _196;
+                            return weights;
+                        }
+                        else
+                        {
+                            if (phosphor_layout == 14)
+                            {
+                                vec3 slot2_1[6] = vec3[](magenta, green, black, black, black, black);
+                                vec3 slot2_2[6] = vec3[](magenta, green, black, magenta, green, black);
+                                vec3 slot2_3[6] = vec3[](black, black, black, magenta, green, black);
+                                w = int(floor(mod(coord.y, 3.0)));
+                                z = int(floor(mod(coord.x, 6.0)));
+                                vec3 _251;
+                                if (w == 1)
+                                {
+                                    _251 = slot2_1[z];
+                                }
+                                else
+                                {
+                                    vec3 _260;
+                                    if (w == 2)
+                                    {
+                                        _260 = slot2_2[z];
+                                    }
+                                    else
+                                    {
+                                        _260 = slot2_3[z];
+                                    }
+                                    _251 = _260;
+                                }
+                                weights = _251;
+                                return weights;
+                            }
+                            else
+                            {
+                                if (phosphor_layout == 17)
+                                {
+                                    vec3 slot_1[10] = vec3[](red, magenta, blue, green, green, red, magenta, blue, green, green);
+                                    vec3 slot_2[10] = vec3[](black, blue, blue, green, green, red, red, black, black, black);
+                                    vec3 slot_3[10] = vec3[](red, magenta, blue, green, green, red, magenta, blue, green, green);
+                                    vec3 slot_4[10] = vec3[](red, red, black, black, black, black, blue, blue, green, green);
+                                    w = int(floor(mod(coord.y, 4.0)));
+                                    z = int(floor(mod(coord.x, 10.0)));
+                                    vec3 _329;
+                                    if (w == 1)
+                                    {
+                                        _329 = slot_1[z];
+                                    }
+                                    else
+                                    {
+                                        vec3 _338;
+                                        if (w == 2)
+                                        {
+                                            _338 = slot_2[z];
+                                        }
+                                        else
+                                        {
+                                            vec3 _348;
+                                            if (w == 3)
+                                            {
+                                                _348 = slot_3[z];
+                                            }
+                                            else
+                                            {
+                                                _348 = slot_4[z];
+                                            }
+                                            _338 = _348;
+                                        }
+                                        _329 = _338;
+                                    }
+                                    weights = _329;
+                                    return weights;
+                                }
+                                else
+                                {
+                                    return weights;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+void main()
+{
+    vec4 profile = get_beam_profile();
+    vec2 TextureSize = mix(vec2(_372.INPUT_SIZE_0.x * _372.SHARPNESS_HACK, _372.INPUT_SIZE_0.y), vec2(_372.INPUT_SIZE_0.x, _372.INPUT_SIZE_0.y * _372.SHARPNESS_HACK), vec2(_372.VSCANLINES));
+    vec2 dx = mix(vec2(1.0 / TextureSize.x, 0.0), vec2(0.0, 1.0 / TextureSize.y), vec2(_372.VSCANLINES));
+    vec2 dy = mix(vec2(0.0, 1.0 / TextureSize.y), vec2(1.0 / TextureSize.x, 0.0), vec2(_372.VSCANLINES));
+    vec2 pix_coord = (v_texCoord * TextureSize) + vec2(-0.5, 0.5);
+    vec2 tc = mix((floor(pix_coord) + vec2(0.5)) / TextureSize, (floor(pix_coord) + vec2(1.0, -0.5)) / TextureSize, vec2(_372.VSCANLINES));
+    vec2 fp = mix(fract(pix_coord), fract(pix_coord.yx), vec2(_372.VSCANLINES));
+    vec4 c00 = pow(texture(INPUT_TEXTURE_0, (tc - dx) - dy), vec4(_372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA));
+    vec4 c01 = pow(texture(INPUT_TEXTURE_0, tc - dy), vec4(_372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA));
+    vec4 c02 = pow(texture(INPUT_TEXTURE_0, (tc + dx) - dy), vec4(_372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA));
+    vec4 c03 = pow(texture(INPUT_TEXTURE_0, (tc + (dx * 2.0)) - dy), vec4(_372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA));
+    vec4 c10 = pow(texture(INPUT_TEXTURE_0, tc - dx), vec4(_372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA));
+    vec4 c11 = pow(texture(INPUT_TEXTURE_0, tc), vec4(_372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA));
+    vec4 c12 = pow(texture(INPUT_TEXTURE_0, tc + dx), vec4(_372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA));
+    vec4 c13 = pow(texture(INPUT_TEXTURE_0, tc + (dx * 2.0)), vec4(_372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA, _372.INPUT_GAMMA));
+    mat4 invX = get_hfilter_profile();
+    mat4 color_matrix0 = mat4(vec4(c00), vec4(c01), vec4(c02), vec4(c03));
+    mat4 color_matrix1 = mat4(vec4(c10), vec4(c11), vec4(c12), vec4(c13));
+    vec4 invX_Px = vec4((fp.x * fp.x) * fp.x, fp.x * fp.x, fp.x, 1.0) * invX;
+    vec4 color0 = color_matrix0 * invX_Px;
+    vec4 color1 = color_matrix1 * invX_Px;
+    vec4 min_sample0 = min(c01, c02);
+    vec4 max_sample0 = max(c01, c02);
+    vec4 min_sample1 = min(c11, c12);
+    vec4 max_sample1 = max(c11, c12);
+    vec4 aux = color0;
+    color0 = clamp(color0, min_sample0, max_sample0);
+    color0 = mix(aux, color0, step(vec4(0.0), (c00 - c01) * (c02 - c03)) * _372.CRT_ANTI_RINGING);
+    aux = color1;
+    color1 = clamp(color1, min_sample1, max_sample1);
+    color1 = mix(aux, color1, step(vec4(0.0), (c10 - c11) * (c12 - c13)) * _372.CRT_ANTI_RINGING);
+    float pos0 = fp.y;
+    float pos1 = 1.0 - fp.y;
+    vec4 lum0 = mix(vec4(profile.y), vec4(profile.z), color0);
+    vec4 lum1 = mix(vec4(profile.y), vec4(profile.z), color1);
+    vec4 d0 = vec4((4.0 * profile.x) * pos0) / (lum0 + vec4(1.0000000116860974230803549289703e-07));
+    vec4 d1 = vec4((4.0 * profile.x) * pos1) / (lum1 + vec4(1.0000000116860974230803549289703e-07));
+    d0 = exp((-d0) * d0);
+    d1 = exp((-d1) * d1);
+    vec4 color = ((color0 * d0) + (color1 * d1)) * profile.w;
+    vec2 mask_coords = v_texCoord * _372.OUTPUT_SIZE;
+    mask_coords = mix(mask_coords, mask_coords.yx, vec2(_372.VSCANLINES));
+    vec2 param = mask_coords;
+    float param_1 = _372.MASK_INTENSITY;
+    int param_2 = int(_372.PHOSPHOR_LAYOUT);
+    vec4 _953 = color;
+    vec3 _955 = _953.xyz * mask_weights(param, param_1, param_2);
+    color.x = _955.x;
+    color.y = _955.y;
+    color.z = _955.z;
+    color = clamp(pow(color, vec4(1.0 / _372.OUTPUT_GAMMA, 1.0 / _372.OUTPUT_GAMMA, 1.0 / _372.OUTPUT_GAMMA, 1.0 / _372.OUTPUT_GAMMA)), vec4(0.0), vec4(1.0));
+    FragColor = vec4(color.xyz, 1.0);
+}
+

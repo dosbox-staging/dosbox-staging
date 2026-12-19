@@ -11,6 +11,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        CheckerboardDedither_Pass3
 #pragma input0      Previous
 #pragma input1      CheckerboardDedither_Linearize
@@ -36,6 +37,15 @@
 const float Delta = 0.000000001;
 const vec3 Y      = vec3(0.299, 0.587, 0.114);
 
+uniform Params {
+	vec2 INPUT_SIZE_0;
+
+	float CD_MITIG_NEIGHBOURS;
+	float CD_MITIG_LINES;
+	float CD_ADJUST_VIEW;
+	float CD_USE_GAMMA;
+};
+
 #if defined(VERTEX)
 
 layout (location = 0) in vec2 a_position;
@@ -54,14 +64,8 @@ in vec2 v_texCoord;
 
 out vec4 FragColor;
 
-uniform vec2 INPUT_SIZE_0;
 uniform sampler2D INPUT_TEXTURE_0;
 uniform sampler2D INPUT_TEXTURE_1;
-
-uniform float CD_MITIG_NEIGHBOURS;
-uniform float CD_MITIG_LINES;
-uniform float CD_ADJUST_VIEW;
-uniform float CD_USE_GAMMA;
 
 void main()
 {

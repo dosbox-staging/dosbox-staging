@@ -1,0 +1,39 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+    vec2 OUTPUT_SIZE;
+    float XBR_Y_WEIGHT;
+    float XBR_EQ_THRESHOLD;
+    float XBR_EQ_THRESHOLD2;
+    float XBR_LV2_COEFFICIENT;
+    float XBR_CORNER_TYPE;
+} _46;
+
+layout(location = 0) in vec2 a_position;
+out vec2 v_texCoord;
+out vec4 t1;
+out vec4 t2;
+out vec4 t3;
+out vec4 t4;
+out vec4 t5;
+out vec4 t6;
+out vec4 t7;
+
+void main()
+{
+    gl_Position = vec4(a_position, 0.0, 1.0);
+    v_texCoord = vec2(a_position.x + 1.0, a_position.y + 1.0) / vec2(2.0);
+    vec2 ps = vec2(1.0) / _46.INPUT_SIZE_0;
+    float dx = ps.x;
+    float dy = ps.y;
+    t1 = v_texCoord.xxxy + vec4(-dx, 0.0, dx, (-2.0) * dy);
+    t2 = v_texCoord.xxxy + vec4(-dx, 0.0, dx, -dy);
+    t3 = v_texCoord.xxxy + vec4(-dx, 0.0, dx, 0.0);
+    t4 = v_texCoord.xxxy + vec4(-dx, 0.0, dx, dy);
+    t5 = v_texCoord.xxxy + vec4(-dx, 0.0, dx, 2.0 * dy);
+    t6 = v_texCoord.xyyy + vec4((-2.0) * dx, -dy, 0.0, dy);
+    t7 = v_texCoord.xyyy + vec4(2.0 * dx, -dy, 0.0, dy);
+}
+

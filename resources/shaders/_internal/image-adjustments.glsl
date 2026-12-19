@@ -11,12 +11,35 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        ImageAdjustments
 #pragma output_size Previous
 
 #pragma linear_filtering off
 
 */
+
+uniform Params {
+	int COLOR_SPACE;
+
+	int ENABLE_ADJUSTMENTS;
+
+	int   COLOR_PROFILE;
+	float BRIGHTNESS;
+	float CONTRAST;
+	float GAMMA;
+	float DIGITAL_CONTRAST;
+	vec3  BLACK_LEVEL_COLOR;
+	float BLACK_LEVEL;
+	float SATURATION;
+
+	float COLOR_TEMPERATURE_KELVIN;
+	float COLOR_TEMPERATURE_LUMA_PRESERVE;
+
+	float RED_GAIN;
+	float GREEN_GAIN;
+	float BLUE_GAIN;
+};
 
 #if defined(VERTEX)
 
@@ -37,27 +60,6 @@ in vec2 v_texCoord;
 out vec4 FragColor;
 
 uniform sampler2D INPUT_TEXTURE_0;
-
-uniform int COLOR_SPACE;
-
-uniform int ENABLE_ADJUSTMENTS;
-
-uniform int   COLOR_PROFILE;
-uniform float BRIGHTNESS;
-uniform float CONTRAST;
-uniform float GAMMA;
-uniform float DIGITAL_CONTRAST;
-uniform vec3  BLACK_LEVEL_COLOR;
-uniform float BLACK_LEVEL;
-uniform float SATURATION;
-
-uniform float COLOR_TEMPERATURE_KELVIN;
-uniform float COLOR_TEMPERATURE_LUMA_PRESERVE;
-
-uniform float RED_GAIN;
-uniform float GREEN_GAIN;
-uniform float BLUE_GAIN;
-
 
 // Adapted from 'WinUaeColor.fx'
 // https://github.com/guestrr/WinUAE-Shaders/

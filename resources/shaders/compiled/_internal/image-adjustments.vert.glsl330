@@ -1,0 +1,30 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    int COLOR_SPACE;
+    int ENABLE_ADJUSTMENTS;
+    int COLOR_PROFILE;
+    float BRIGHTNESS;
+    float CONTRAST;
+    float GAMMA;
+    float DIGITAL_CONTRAST;
+    vec3 BLACK_LEVEL_COLOR;
+    float BLACK_LEVEL;
+    float SATURATION;
+    float COLOR_TEMPERATURE_KELVIN;
+    float COLOR_TEMPERATURE_LUMA_PRESERVE;
+    float RED_GAIN;
+    float GREEN_GAIN;
+    float BLUE_GAIN;
+} _44;
+
+layout(location = 0) in vec2 a_position;
+out vec2 v_texCoord;
+
+void main()
+{
+    gl_Position = vec4(a_position, 0.0, 1.0);
+    v_texCoord = vec2(a_position.x + 1.0, 1.0 - a_position.y) / vec2(2.0);
+}
+
