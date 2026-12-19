@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DOSBox Staging</string>
+    <string name="start">Start DOSBox</string>
+    <string name="choose_folder">Choose games folder</string>
+    <string name="no_folder">No games folder chosen. DOSBox will start without a C: drive.</string>
+    <string name="games_folder">Games folder (mounted as C:):\n%1$s</string>
+    <string name="storage_title">Allow file access</string>
+    <string name="storage_message">DOSBox opens your DOS games and programs as normal files, which Android only allows with \"All files access\". Turn it on for DOSBox Staging on the next screen.</string>
+    <string name="unsupported_folder">This folder can\'t be used. Choose a folder on the internal storage or an SD card.</string>
+    <string name="menu_keyboard">Show or hide keyboard</string>
+    <string name="menu_mapper">Controller and key mapping</string>
+    <string name="menu_pause">Pause or resume</string>
+    <string name="menu_quit">Quit DOSBox</string>
+</resources>

@@ -1,0 +1,83 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The native build gets its dependencies from vcpkg, which needs VCPKG_ROOT
+// (a vcpkg checkout) and ANDROID_NDK_HOME (the NDK below) to be set; see
+// docs/build-android.md
+def vcpkgRoot = System.getenv("VCPKG_ROOT")
+def ndkHome = System.getenv("ANDROID_NDK_HOME")
+if (vcpkgRoot == null || ndkHome == null) {
+    throw new GradleException("Set VCPKG_ROOT and ANDROID_NDK_HOME, see docs/build-android.md")
+}
+def repoRoot = file("../..")
+
+android {
+    namespace = "org.dosboxstaging.android"
+    compileSdk = 35
+    ndkVersion = "28.2.13676358"
+    ndkPath = ndkHome
+
+    defaultConfig {
+        applicationId = "org.dosboxstaging.android"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.84.0-alpha"
+
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DCMAKE_TOOLCHAIN_FILE=${vcpkgRoot}/scripts/buildsystems/vcpkg.cmake",
+                          "-DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=${ndkHome}/build/cmake/android.toolchain.cmake",
+                          "-DVCPKG_TARGET_TRIPLET=arm64-android",
+                          "-DANDROID_PLATFORM=android-29",
+                          "-DANDROID_STL=c++_shared",
+                          "-DIS_PRESET_USED=TRUE",
+                          "-DOPT_TESTS=OFF"
+                targets "dosbox"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "${repoRoot}/CMakeLists.txt"
+            version "3.31.6"
+        }
+    }
+
+    sourceSets.main {
+        assets.srcDirs += layout.buildDirectory.dir("generated/dosbox-assets")
+    }
+
+    buildTypes {
+        release {
+            // Signed with the debug key so it can be installed directly;
+            // a store release needs its own key
+            signingConfig = signingConfigs.debug
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+// Bundle DOSBox's resources; LauncherActivity extracts them on first start
+def copyResources = tasks.register('copyDosboxResources', Copy) {
+    from "${repoRoot}/resources"
+    into layout.buildDirectory.dir("generated/dosbox-assets/resources")
+}
+tasks.named('preBuild') {
+    dependsOn copyResources
+}
