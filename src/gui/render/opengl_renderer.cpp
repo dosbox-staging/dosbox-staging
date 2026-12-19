@@ -358,6 +358,8 @@ void OpenGlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
 
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 	glBindTexture(GL_TEXTURE_2D, 0);
+
+	shader_pipeline->NotifyInputTextureUpdated();
 }
 
 void OpenGlRenderer::MaybeUpdateRenderSize(const int new_width_px,
@@ -444,7 +446,46 @@ void OpenGlRenderer::RecreateInputTexture()
 
 void OpenGlRenderer::PresentFrame()
 {
-	shader_pipeline->Render(vao);
+	if (!shader_pipeline->IsPipelineComplete()) {
+		// Nothing to present yet (no frame has been uploaded);
+		// present a black window
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glClear(GL_COLOR_BUFFER_BIT);
+		SDL_GL_SwapWindow(window);
+		return;
+	}
+
+	// Re-run the shader pipeline into its viewport-sized output FBO only
+	// when the input frame or the pipeline settings have changed;
+	// otherwise the cached output is re-blitted below. A static DOS
+	// screen presents with a single blit instead of re-running a
+	// potentially expensive shader at host rate.
+	if (shader_pipeline->IsOutputStale()) {
+		shader_pipeline->Render(vao);
+	}
+
+	// Clear the window's framebuffer (the black letterbox areas), then
+	// blit the pipeline output into the viewport rectangle
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glClear(GL_COLOR_BUFFER_BIT);
+
+	const auto& vp = curr_viewport_size_px;
+
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, shader_pipeline->GetOutputFbo());
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+
+	glBlitFramebuffer(0,
+	                  0,
+	                  static_cast<GLint>(vp.w),
+	                  static_cast<GLint>(vp.h),
+	                  static_cast<GLint>(vp.x),
+	                  static_cast<GLint>(vp.y),
+	                  static_cast<GLint>(vp.x + vp.w),
+	                  static_cast<GLint>(vp.y + vp.h),
+	                  GL_COLOR_BUFFER_BIT,
+	                  GL_NEAREST);
+
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 
 	// Optionally capture frame
 	if (CAPTURE_IsCapturingPostRenderImage()) {
@@ -642,13 +683,20 @@ ShaderDescriptor OpenGlRenderer::GetCurrentShaderDescriptor()
 	return curr_shader_descriptor;
 }
 
-RenderedImage OpenGlRenderer::ReadPixelsPostShader(const DosBox::Rect output_rect_px)
+RenderedImage OpenGlRenderer::ReadPixelsPostShader(
+        [[maybe_unused]] const DosBox::Rect output_rect_px)
 {
+	// The complete shader pipeline output is read back from the
+	// viewport-sized output FBO. Unlike the passed-in rectangle (which
+	// clips to the visible canvas), this captures the full viewport --
+	// including the parts that hang off the screen when "zoomed into"
+	// the DOS content in `relative` viewport mode.
+
 	// Create new image
 	RenderedImage image = {};
 
-	image.params.width              = iroundf(output_rect_px.w);
-	image.params.height             = iroundf(output_rect_px.h);
+	image.params.width              = iroundf(curr_viewport_size_px.w);
+	image.params.height             = iroundf(curr_viewport_size_px.h);
 	image.params.double_width       = false;
 	image.params.double_height      = false;
 	image.params.pixel_aspect_ratio = {1};
@@ -666,8 +714,8 @@ RenderedImage OpenGlRenderer::ReadPixelsPostShader(const DosBox::Rect output_rec
 
 	image.is_flipped_vertically = true;
 
-	// Read from backbuffer
-	glReadBuffer(GL_BACK);
+	// Read from the shader pipeline's output FBO
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, shader_pipeline->GetOutputFbo());
 
 	// Alignment is 4 by default which works fine when using the
 	// GL_BGRA pixel format with glReadPixels(). We need to set it 1
@@ -678,8 +726,8 @@ RenderedImage OpenGlRenderer::ReadPixelsPostShader(const DosBox::Rect output_rec
 	// potentially revert to the default 4-byte alignment
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 
-	glReadPixels(iroundf(output_rect_px.x),
-	             iroundf(output_rect_px.y),
+	glReadPixels(0,
+	             0,
 	             image.params.width,
 	             image.params.height,
 	             GL_BGR,
@@ -688,6 +736,8 @@ RenderedImage OpenGlRenderer::ReadPixelsPostShader(const DosBox::Rect output_rec
 
 	// Restore default
 	glPixelStorei(GL_PACK_ALIGNMENT, 4);
+
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 
 	return image;
 }
