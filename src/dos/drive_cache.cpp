@@ -100,6 +100,7 @@ void DOS_Drive_Cache::Clear(void)
 	DeleteFileInfo(dirBase);
 	dirBase           = nullptr;
 	nextFreeFindFirst = 0;
+
 	for (uint32_t i = 0; i < MAX_OPENDIRS; i++) {
 		dirSearch[i] = nullptr;
 	}
@@ -109,9 +110,11 @@ void DOS_Drive_Cache::EmptyCache(void)
 {
 	// Empty Cache and reinit
 	Clear();
+
 	dirBase  = new CFileInfo;
 	save_dir = nullptr;
 	srchNr   = 0;
+
 	if (basePath[0] != 0) {
 		SetBaseDir(basePath);
 	}
@@ -126,8 +129,10 @@ void DOS_Drive_Cache::SetLabel(const char* vname, bool cdrom, bool allowupdate)
 	if (!this->updatelabel) {
 		return;
 	}
+
 	this->updatelabel = allowupdate;
 	Set_Label(vname, label, cdrom);
+
 	LOG(LOG_DOSMISC, LOG_NORMAL)("DIRCACHE: Set volume label to %s", label);
 }
 
@@ -136,13 +141,16 @@ uint16_t DOS_Drive_Cache::GetFreeID(CFileInfo* dir)
 	if (dir->id != MAX_OPENDIRS) {
 		return dir->id;
 	}
+
 	for (uint16_t i = 0; i < MAX_OPENDIRS; i++) {
 		if (!dirSearch[i]) {
 			dir->id = i;
 			return i;
 		}
 	}
+
 	LOG(LOG_FILES, LOG_NORMAL)("DIRCACHE: Too many open directories!");
+
 	dir->id = 0;
 	return 0;
 }
@@ -169,13 +177,17 @@ void DOS_Drive_Cache::SetBaseDir(const char* baseDir)
 	char labellocal[256] = {0};
 	char drive[4]        = "C:\\";
 	drive[0]             = basePath[0];
+
 	if (GetVolumeInformation(
 	            drive, labellocal, 256, nullptr, nullptr, nullptr, nullptr, 0)) {
+
 		UINT test = GetDriveType(drive);
+
 		if (test == DRIVE_CDROM) {
 			cdrom = true;
 		}
-		/* Set label and allow being updated */
+
+		// Set label and allow being updated
 		SetLabel(labellocal, cdrom, true);
 	}
 #endif
@@ -204,8 +216,10 @@ char* DOS_Drive_Cache::GetExpandNameAndNormaliseCase(const char* path)
 	if (pos) {
 		// Last Entry = File
 		safe_strcpy(dir, pos + 1);
-		(void)GetLongName(dirInfo, dir, sizeof(dir)); // ignore the
-		                                              // return code
+
+		// ignore the return code
+		(void)GetLongName(dirInfo, dir, sizeof(dir));
+
 		safe_strcat(work, dir);
 	}
 
@@ -217,8 +231,8 @@ char* DOS_Drive_Cache::GetExpandNameAndNormaliseCase(const char* path)
 #else
 		if ((len > 1) && (work[len - 1] == CROSS_FILESPLIT)) {
 #endif
-			work[len - 1] = 0; // Remove trailing slashes except
-			                   // when in root
+			// Remove trailing slashes except when in root
+			work[len - 1] = 0;
 		}
 	}
 	return work;
@@ -235,6 +249,7 @@ void DOS_Drive_Cache::AddEntry(const char* path, bool checkExists)
 
 	if (pos && dir) {
 		safe_strcpy(file, pos + 1);
+
 		// Check if file already exists, then don't add new entry...
 		if (checkExists) {
 			if (GetLongName(dir, file, sizeof(file)) >= 0) {
@@ -259,9 +274,9 @@ void DOS_Drive_Cache::AddEntry(const char* path, bool checkExists)
 				}
 			}
 		}
-		//		LOG_DEBUG("DIR: Added Entry %s",path);
+		// LOG_DEBUG("DIR: Added Entry %s",path);
 	} else {
-		//		LOG_DEBUG("DIR: Error: Failed to add %s",path);
+		// LOG_DEBUG("DIR: Error: Failed to add %s",path);
 	}
 }
 void DOS_Drive_Cache::AddEntryDirOverlay(const char* path, bool checkExists)
@@ -279,31 +294,38 @@ void DOS_Drive_Cache::AddEntryDirOverlay(const char* path, bool checkExists)
 	if (post) {
 #if defined(WIN32)
 		if (post > dironly && *(post - 1) == ':' && (post - dironly) == 2) {
-			post++; // move away from X: as need to end up with x:\ .
+			// move away from X: as need to end up with x:\ .
+			post++;
 		}
 #else
 		// Lets hope this is not really used.. (root folder specified as
 		// overlay)
 		if (post == dironly) {
-			post++; // move away from /
+			// move away from /
+			post++;
 		}
 #endif
-		*post = 0; // TODO take care of AddEntryDIR D:\\piet) (so mount
-		           // d d:\ as base)
-		*(post + 1) = 0; // As FindDirInfo is skipping over the base
-		                 // directory
+		// TODO take care of AddEntryDIR D:\\piet) (so mount d d:\ as base)
+		*post = 0;
+
+		// As FindDirInfo is skipping over the base directory
+		*(post + 1) = 0;
 	}
+
 	CFileInfo* dir  = FindDirInfo(dironly, expand);
 	const char* pos = strrchr(path, CROSS_FILESPLIT);
 
 	if (pos && dir) {
 		safe_strcpy(file, pos + 1);
+
 		// Check if directory already exists, then don't add new entry...
 		if (checkExists) {
 			Bits index = GetLongName(dir, file, sizeof(file));
 			if (index >= 0) {
+
 				// directory already exists, but most likely empty.
 				dir = dir->fileList[index];
+
 				if (dir->isOverlayDir && dir->fileList.empty()) {
 					// maybe care about searches ? but this
 					// function should only run on cache
@@ -319,10 +341,11 @@ void DOS_Drive_Cache::AddEntryDirOverlay(const char* path, bool checkExists)
 
 		if (const auto rcode = GetLongName(dir, file, sizeof(file));
 		    rcode >= 0) {
+
 			// if the function succeeded, the return value is the index
 			const auto index = static_cast<size_t>(rcode);
-
 			uint32_t i;
+
 			// Check if there are any open search dir that are
 			// affected by this...
 			for (i = 0; i < MAX_OPENDIRS; i++) {
@@ -332,20 +355,22 @@ void DOS_Drive_Cache::AddEntryDirOverlay(const char* path, bool checkExists)
 				}
 			}
 
-			dir               = dir->fileList[index];
+			dir = dir->fileList[index];
+
 			dir->isOverlayDir = true;
 			CreateEntry(dir, ".", true);
 			CreateEntry(dir, "..", true);
 		}
-		//		LOG_DEBUG("DIR: Added Entry %s",path);
+		// LOG_DEBUG("DIR: Added Entry %s",path);
 	} else {
-		//		LOG_DEBUG("DIR: Error: Failed to add %s",path);
+		// LOG_DEBUG("DIR: Error: Failed to add %s",path);
 	}
 }
 
 void DOS_Drive_Cache::DeleteEntry(const char* path, bool ignoreLastDir)
 {
 	CacheOut(path, ignoreLastDir);
+
 	if (dirSearch[srchNr] && (dirSearch[srchNr]->nextEntry > 0)) {
 		dirSearch[srchNr]->nextEntry--;
 	}
@@ -354,8 +379,10 @@ void DOS_Drive_Cache::DeleteEntry(const char* path, bool ignoreLastDir)
 		// Check if there are any open search dir that are affected by
 		// this...
 		uint32_t i;
+
 		char expand[CROSS_LEN];
 		CFileInfo* dir = FindDirInfo(path, expand);
+
 		if (dir) {
 			for (i = 0; i < MAX_OPENDIRS; i++) {
 				if ((dirSearch[i] == dir) &&
@@ -375,21 +402,25 @@ void DOS_Drive_Cache::CacheOut(const char* path, bool ignoreLastDir)
 	if (ignoreLastDir) {
 		char tmp[CROSS_LEN] = {0};
 		int32_t len         = 0;
-		const char* pos     = strrchr(path, CROSS_FILESPLIT);
+
+		const char* pos = strrchr(path, CROSS_FILESPLIT);
 		if (pos) {
 			len = (int32_t)(pos - path);
 		}
+
 		if (len > 0) {
 			safe_strncpy(tmp, path, len + 1);
 		} else {
 			safe_strcpy(tmp, path);
 		}
 		dir = FindDirInfo(tmp, expand);
+
 	} else {
 		dir = FindDirInfo(path, expand);
 	}
 
 	//	LOG_DEBUG("DIR: Caching out %s : dir %s",expand,dir->orgname);
+
 	// delete file objects...
 	// Maybe check if it is a file and then only delete the file and
 	// possibly the long name. instead of all objects in the dir.
@@ -400,6 +431,7 @@ void DOS_Drive_Cache::CacheOut(const char* path, bool ignoreLastDir)
 		DeleteFileInfo(dir->fileList[i]);
 		dir->fileList[i] = nullptr;
 	}
+
 	// clear lists
 	dir->fileList.clear();
 	save_dir = nullptr;
@@ -487,17 +519,20 @@ int DOS_Drive_Cache::CompareShortname(const char* compareName, const char* short
 unsigned DOS_Drive_Cache::CreateShortNameID(CFileInfo* curDir, const char* name)
 {
 	assert(curDir);
+
 	const auto filelist_size = curDir->fileList.size();
 	if (filelist_size == 0) {
 		return 1; // short name IDs start with 1
 	}
 
 	unsigned found_nr = 0;
-	Bits low          = 0;
-	auto high         = (Bits)(filelist_size - 1);
+
+	Bits low  = 0;
+	auto high = (Bits)(filelist_size - 1);
 
 	while (low <= high) {
-		auto mid                    = std::midpoint(low, high);
+		auto mid = std::midpoint(low, high);
+
 		const char* other_shortname = curDir->fileList[mid]->shortname;
 		const int res = CompareShortname(name, other_shortname);
 
@@ -505,6 +540,7 @@ unsigned DOS_Drive_Cache::CreateShortNameID(CFileInfo* curDir, const char* name)
 			low = mid + 1;
 		} else if (res < 0) {
 			high = mid - 1;
+
 		} else {
 			// any more same x chars in next entries ?
 			do {
@@ -523,6 +559,7 @@ bool DOS_Drive_Cache::RemoveTrailingDot(char* shortname)
 {
 	// remove trailing '.' if no extension is available (Linux compatibility)
 	size_t len = strlen(shortname);
+
 	if (len && (shortname[len - 1] == '.')) {
 		if (len == 1) {
 			return false;
@@ -530,9 +567,11 @@ bool DOS_Drive_Cache::RemoveTrailingDot(char* shortname)
 		if ((len == 2) && (shortname[0] == '.')) {
 			return false;
 		}
+
 		shortname[len - 1] = 0;
 		return true;
 	}
+
 	return false;
 }
 
@@ -546,17 +585,21 @@ Bits DOS_Drive_Cache::GetLongName(CFileInfo* curDir, char* shortName,
 
 	// Remove dot, if no extension...
 	RemoveTrailingDot(shortName);
+
 	// Search long name and return array number of element
 	Bits low  = 0;
 	auto high = (Bits)(filelist_size - 1);
 	Bits mid, res;
+
 	while (low <= high) {
 		mid = std::midpoint(low, high);
 		res = strcmp(shortName, curDir->fileList[mid]->shortname);
+
 		if (res > 0) {
 			low = mid + 1;
 		} else if (res < 0) {
 			high = mid - 1;
+
 		} else { // Found
 			safe_strncpy(shortName,
 			             curDir->fileList[mid]->orgname,
@@ -567,6 +610,7 @@ Bits DOS_Drive_Cache::GetLongName(CFileInfo* curDir, char* shortName,
 	// not available
 	const std::string host_name = dos_437_to_fs_utf8(shortName);
 	safe_strncpy(shortName, host_name.c_str(), shortName_len);
+
 	return -1;
 }
 
@@ -575,6 +619,7 @@ bool DOS_Drive_Cache::RemoveSpaces(char* str)
 	// Removes all spaces
 	char* curpos = str;
 	char* chkpos = str;
+
 	while (*chkpos != 0) {
 		if (*chkpos == ' ') {
 			chkpos++;
@@ -582,6 +627,7 @@ bool DOS_Drive_Cache::RemoveSpaces(char* str)
 			*curpos++ = *chkpos++;
 		}
 	}
+
 	*curpos = 0;
 	return (curpos != chkpos);
 }
@@ -625,6 +671,7 @@ void DOS_Drive_Cache::CreateShortName(CFileInfo* curDir, CFileInfo* info)
 			}
 			createShort = true;
 		}
+
 		pos = strchr(tmpName, '.');
 		if (pos) {
 			len = pos - tmpName;
@@ -639,6 +686,7 @@ void DOS_Drive_Cache::CreateShortName(CFileInfo* curDir, CFileInfo* info)
 	createShort = createShort || (len > 8);
 	if (!createShort) {
 		char buffer[CROSS_LEN];
+
 		safe_strcpy(buffer, tmpName);
 		createShort = (GetLongName(curDir, buffer, sizeof(buffer)) >= 0);
 	}
@@ -700,6 +748,7 @@ void DOS_Drive_Cache::CreateShortName(CFileInfo* curDir, CFileInfo* info)
 			strncat(info->shortname,
 			        pos,
 			        4 < remaining_space ? 4 : remaining_space);
+
 			info->shortname[DOS_NAMELENGTH] = 0;
 		}
 
@@ -710,6 +759,7 @@ void DOS_Drive_Cache::CreateShortName(CFileInfo* curDir, CFileInfo* info)
 		}
 		++info->shortNr;
 	}
+
 	RemoveTrailingDot(info->shortname);
 }
 
@@ -723,6 +773,7 @@ DOS_Drive_Cache::CFileInfo* DOS_Drive_Cache::FindDirInfo(const char* path,
 	char work[CROSS_LEN];
 	const char* start = path;
 	const char* pos;
+
 	CFileInfo* curDir = dirBase;
 	uint16_t id;
 
@@ -740,12 +791,15 @@ DOS_Drive_Cache::CFileInfo* DOS_Drive_Cache::FindDirInfo(const char* path,
 	// hehe, baseDir should be cached in...
 	if (!IsCachedIn(curDir)) {
 		safe_strcpy(work, basePath);
+
 		if (OpenDir(curDir, work, id)) {
 			char buffer[CROSS_LEN];
 			char* result = nullptr;
+
 			safe_strcpy(buffer, dirPath);
 			ReadDir(id, result);
 			safe_strcpy(dirPath, buffer);
+
 			if (dirSearch[id]) {
 				dirSearch[id]->id = MAX_OPENDIRS;
 				dirSearch[id]     = nullptr;
@@ -780,13 +834,16 @@ DOS_Drive_Cache::CFileInfo* DOS_Drive_Cache::FindDirInfo(const char* path,
 		if ((nextDir >= 0) && curDir->fileList[nextDir]->isDir) {
 			curDir = curDir->fileList[nextDir];
 			safe_strcpy(curDir->orgname, dir);
+
 			if (!IsCachedIn(curDir)) {
 				if (OpenDir(curDir, expandedPath, id)) {
 					char buffer[CROSS_LEN];
 					char* result = nullptr;
+
 					safe_strcpy(buffer, dirPath);
 					ReadDir(id, result);
 					safe_strcpy(dirPath, buffer);
+
 					if (dirSearch[id]) {
 						dirSearch[id]->id = MAX_OPENDIRS;
 						dirSearch[id] = nullptr;
@@ -794,6 +851,7 @@ DOS_Drive_Cache::CFileInfo* DOS_Drive_Cache::FindDirInfo(const char* path,
 				};
 			}
 		};
+
 		if (pos) {
 			strncat(expandedPath,
 			        split,
@@ -814,6 +872,7 @@ bool DOS_Drive_Cache::OpenDir(const char* path, uint16_t& id)
 {
 	char expand[CROSS_LEN] = {0};
 	CFileInfo* dir         = FindDirInfo(path, expand);
+
 	if (OpenDir(dir, expand, id)) {
 		dirSearch[id]->nextEntry = 0;
 		return true;
@@ -823,20 +882,25 @@ bool DOS_Drive_Cache::OpenDir(const char* path, uint16_t& id)
 
 bool DOS_Drive_Cache::OpenDir(CFileInfo* dir, const char* expand, uint16_t& id)
 {
-	id            = GetFreeID(dir);
+	id = GetFreeID(dir);
+
 	dirSearch[id] = dir;
 	char expandcopy[CROSS_LEN];
 	safe_strcpy(expandcopy, expand);
+
 	const size_t expandcopylen = safe_strlen(expandcopy);
+
 	if (expandcopylen > 0 && expandcopy[expandcopylen - 1] != CROSS_FILESPLIT) {
 		// Add "/"
 		constexpr char end[] = {CROSS_FILESPLIT, 0};
 		safe_strcat(expandcopy, end);
 	}
+
 	// open dir
 	if (dirSearch[id]) {
 		// open dir
 		DirInformation* dirp = open_directory(expandcopy);
+
 		if (dirp || dir->isOverlayDir) {
 			// Reset it..
 			if (dirp) {
@@ -845,17 +909,20 @@ bool DOS_Drive_Cache::OpenDir(CFileInfo* dir, const char* expand, uint16_t& id)
 			safe_strcpy(dirPath, expandcopy);
 			return true;
 		}
+
 		if (dirSearch[id]) {
 			dirSearch[id]->id = MAX_OPENDIRS;
 			dirSearch[id]     = nullptr;
 		}
 	};
+
 	return false;
 }
 
 void DOS_Drive_Cache::CreateEntry(CFileInfo* dir, const char* name, bool is_directory)
 {
 	auto info = new CFileInfo;
+
 	safe_strcpy(info->orgname, name);
 	info->shortNr = 0;
 	info->isDir   = is_directory;
@@ -871,9 +938,11 @@ void DOS_Drive_Cache::CreateEntry(CFileInfo* dir, const char* name, bool is_dire
 		if (!(strcmp(info->shortname, dir->fileList.back()->shortname) < 0)) {
 			// append at end of list
 			dir->fileList.push_back(info);
+
 		} else {
 			// look for position where to insert this element
 			std::vector<CFileInfo*>::iterator it;
+
 			for (it = dir->fileList.begin(); it != dir->fileList.end();
 			     ++it) {
 				if (strcmp(info->shortname, (*it)->shortname) < 0) {
@@ -881,6 +950,7 @@ void DOS_Drive_Cache::CreateEntry(CFileInfo* dir, const char* name, bool is_dire
 					break;
 				}
 			}
+
 			// Put file in lists
 			if (found) {
 				dir->fileList.insert(it, info);
@@ -897,6 +967,7 @@ void DOS_Drive_Cache::CreateEntry(CFileInfo* dir, const char* name, bool is_dire
 void DOS_Drive_Cache::CopyEntry(CFileInfo* dir, CFileInfo* from)
 {
 	auto info = new CFileInfo;
+
 	// just copy things into new fileinfo
 	safe_strcpy(info->orgname, from->orgname);
 	safe_strcpy(info->shortname, from->shortname);
@@ -916,6 +987,7 @@ bool DOS_Drive_Cache::ReadDir(uint16_t id, char*& result)
 	if (!IsCachedIn(dirSearch[id])) {
 		// Try to open directory
 		DirInformation* dirp = open_directory(dirPath);
+
 		if (!dirp) {
 			if (dirSearch[id]) {
 				dirSearch[id]->id = MAX_OPENDIRS;
@@ -923,11 +995,14 @@ bool DOS_Drive_Cache::ReadDir(uint16_t id, char*& result)
 			}
 			return false;
 		}
+
 		// Read complete directory
 		char dir_name[CROSS_LEN];
 		bool is_directory;
+
 		if (read_directory_first(dirp, dir_name, is_directory)) {
 			CreateEntry(dirSearch[id], dir_name, is_directory);
+
 			while (read_directory_next(dirp, dir_name, is_directory)) {
 				CreateEntry(dirSearch[id], dir_name, is_directory);
 			}
@@ -945,13 +1020,16 @@ bool DOS_Drive_Cache::ReadDir(uint16_t id, char*& result)
 		                        LOG_DEBUG(buffer);
 		                };*/
 	};
+
 	if (dirSearch[id]) {
 		if (SetResult(dirSearch[id], result, dirSearch[id]->nextEntry)) {
 			return true;
 		}
+
 		dirSearch[id]->id = MAX_OPENDIRS;
 		dirSearch[id]     = nullptr;
 	}
+
 	return false;
 }
 
@@ -960,12 +1038,16 @@ bool DOS_Drive_Cache::SetResult(CFileInfo* dir, char*& result, Bitu entryNr)
 	static char res[CROSS_LEN] = {0};
 
 	result = res;
+
 	if (entryNr >= dir->fileList.size()) {
 		return false;
 	}
+
 	CFileInfo* info = dir->fileList[entryNr];
+
 	// copy filename, short version
 	safe_strcpy(res, info->shortname);
+
 	// Set to next Entry
 	dir->nextEntry = entryNr + 1;
 	return true;
@@ -975,6 +1057,7 @@ bool DOS_Drive_Cache::SetResult(CFileInfo* dir, char*& result, Bitu entryNr)
 bool DOS_Drive_Cache::FindFirst(char* path, uint16_t& id)
 {
 	uint16_t dirID;
+
 	// Cache directory in
 	if (!OpenDir(path, dirID)) {
 		return false;
@@ -984,36 +1067,49 @@ bool DOS_Drive_Cache::FindFirst(char* path, uint16_t& id)
 	// If the next one isn't free, move on to the next, if none is free =>
 	// reset and assume the worst
 	uint16_t local_findcounter = 0;
+
 	while (local_findcounter < MAX_OPENDIRS) {
 		if (dirFindFirst[this->nextFreeFindFirst] == nullptr) {
 			break;
 		}
+
 		if (++this->nextFreeFindFirst >= MAX_OPENDIRS) {
-			this->nextFreeFindFirst = 0; // Wrap around
+			// Wrap around
+			this->nextFreeFindFirst = 0;
 		}
+
 		local_findcounter++;
 	}
 
 	uint16_t dirFindFirstID = this->nextFreeFindFirst++;
+
 	if (this->nextFreeFindFirst >= MAX_OPENDIRS) {
-		this->nextFreeFindFirst = 0; // Increase and wrap around for the
-		                             // next search.
+		// Increase and wrap around for the next search.
+		this->nextFreeFindFirst = 0;
 	}
 
-	if (local_findcounter == MAX_OPENDIRS) { // Here is the reset from above.
+	if (local_findcounter == MAX_OPENDIRS) {
+		// Here is the reset from above.
+		//
 		// no free slot found...
 		LOG(LOG_MISC, LOG_ERROR)(
 		        "DIRCACHE: FindFirst/Next: All slots full. Resetting");
+
 		// Clear the internal list then.
 		dirFindFirstID = 0;
-		this->nextFreeFindFirst = 1; // the next free one after this search
+
+		// the next free one after this search
+		this->nextFreeFindFirst = 1;
+
 		for (Bitu n = 0; n < MAX_OPENDIRS; n++) {
 			// Clear and reuse slot
 			DeleteFileInfo(dirFindFirst[n]);
 			dirFindFirst[n] = nullptr;
 		}
 	}
+
 	assert(dirFindFirst[dirFindFirstID] == nullptr);
+
 	dirFindFirst[dirFindFirstID]            = new CFileInfo();
 	dirFindFirst[dirFindFirstID]->nextEntry = 0;
 
@@ -1022,35 +1118,40 @@ bool DOS_Drive_Cache::FindFirst(char* path, uint16_t& id)
 		CopyEntry(dirFindFirst[dirFindFirstID],
 		          dirSearch[dirID]->fileList[i]);
 	}
+
 	// Now re-sort the fileList accordingly to output
 	switch (sortDirType) {
 	case ALPHABETICAL:
 		break;
 		//		case ALPHABETICAL		:
-		//std::sort(dirFindFirst[dirFindFirstID]->fileList.begin(),
-		//dirFindFirst[dirFindFirstID]->fileList.end(), SortByName);
-		//break;
+		// std::sort(dirFindFirst[dirFindFirstID]->fileList.begin(),
+		// dirFindFirst[dirFindFirstID]->fileList.end(), SortByName);
+		// break;
 	case DIRALPHABETICAL:
 		std::sort(dirFindFirst[dirFindFirstID]->fileList.begin(),
 		          dirFindFirst[dirFindFirstID]->fileList.end(),
 		          SortByDirName);
 		break;
+
 	case ALPHABETICALREV:
 		std::sort(dirFindFirst[dirFindFirstID]->fileList.begin(),
 		          dirFindFirst[dirFindFirstID]->fileList.end(),
 		          SortByNameRev);
 		break;
+
 	case DIRALPHABETICALREV:
 		std::sort(dirFindFirst[dirFindFirstID]->fileList.begin(),
 		          dirFindFirst[dirFindFirstID]->fileList.end(),
 		          SortByDirNameRev);
 		break;
+
 	case NOSORT: break;
 	}
 
 	//	LOG(LOG_MISC,LOG_ERROR)("DIRCACHE: FindFirst : %s
 	//(ID:%02X)",path,dirFindFirstID);
 	id = dirFindFirstID;
+
 	return true;
 }
 
@@ -1063,12 +1164,14 @@ bool DOS_Drive_Cache::FindNext(uint16_t id, char*& result)
 		               id);
 		return false;
 	}
+
 	if (!SetResult(dirFindFirst[id], result, dirFindFirst[id]->nextEntry)) {
 		// free slot
 		DeleteFileInfo(dirFindFirst[id]);
 		dirFindFirst[id] = nullptr;
 		return false;
 	}
+
 	return true;
 }
 
@@ -1079,6 +1182,7 @@ void DOS_Drive_Cache::ClearFileInfo(CFileInfo* dir)
 			ClearFileInfo(info);
 		}
 	}
+
 	if (dir->id != MAX_OPENDIRS) {
 		dirSearch[dir->id] = nullptr;
 		dir->id            = MAX_OPENDIRS;
@@ -1088,6 +1192,7 @@ void DOS_Drive_Cache::ClearFileInfo(CFileInfo* dir)
 void DOS_Drive_Cache::DeleteFileInfo(CFileInfo* dir)
 {
 	if (dir) {
+
 		ClearFileInfo(dir);
 		delete dir;
 	}
