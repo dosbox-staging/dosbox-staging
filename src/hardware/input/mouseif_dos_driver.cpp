@@ -2385,7 +2385,7 @@ static Bitu int33_handler()
 		// extensions - every software (except the one bound to the
 		// particular driver) should continue working correctly even if
 		// we completely ignore the call
-		if (!is_known_oem_function()) {
+		if (!is_known_oem_function()) { //-V547
 			// Unknown function
 			LOG_WARNING("MOUSE (DOS): Interrupt 0x33 function 0x%04x not implemented",
 			            reg_ax);

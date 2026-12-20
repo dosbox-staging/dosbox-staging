@@ -568,7 +568,7 @@ void DOS_Drive_Cache::CreateShortName(CFileInfo* curDir, CFileInfo* info) {
 	// The number above can still be taken: from ~10 onwards the short names
 	// don't sort in numeric order, and a host name can look exactly like a
 	// generated short name (e.g., "A_B~1"). So count up until it's free.
-	while (createShort) {
+	while (createShort) { //-V1044
 		// If processing a directory containing 10 million or more long files,
 		// then ten duplicate short filenames will be named ~1000000.ext,
 		// another 10 duplicates will be named ~1000001.ext, and so on, back
