@@ -61,10 +61,10 @@ private:
 	const int PixelsPerBitBufferElement = 64;
 
 	// Line deinterlace methods
-	RenderedImage LineDeinterlace(const RenderedImage& input_image,
+	RenderedImage LineDeinterlace(const RenderedImage& image,
 	                              const DeinterlacingStrength strength);
 
-	void DecodeInputImage(const RenderedImage& input_image);
+	void DecodeInputImage(const RenderedImage& image);
 
 	uint32_t DetectBackgroundColor(const uint32_t* pixel_data) const;
 
@@ -83,7 +83,7 @@ private:
 	                   const DeinterlacingStrength strength) const;
 
 	// Dot deinterlace methods
-	RenderedImage DotDeinterlace(const RenderedImage& input_image,
+	RenderedImage DotDeinterlace(const RenderedImage& image,
 	                             const DeinterlacingStrength strength);
 
 	void WriteDotDeinterlacedOutput2x2(std::vector<uint32_t>::const_iterator in_line,
@@ -108,7 +108,7 @@ private:
 		int height       = 0;
 		int pitch_pixels = 0;
 		uint32_t* data   = {};
-	} image = {};
+	} input_image = {};
 
 	// Full decoded copy of the input image for the non-mutating
 	// `Deinterlace()` variant (un-doubled BGRX32 at video mode dimensions);
