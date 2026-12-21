@@ -1,0 +1,16 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+} _43;
+
+layout(location = 0) in vec2 a_position;
+out vec2 v_texCoord;
+
+void main()
+{
+    gl_Position = vec4(a_position, 0.0, 1.0);
+    v_texCoord = ((vec2(a_position.x + 1.0, a_position.y + 1.0) / vec2(2.0)) * _43.INPUT_SIZE_0) * 3.0;
+}
+

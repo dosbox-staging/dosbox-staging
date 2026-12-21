@@ -1,0 +1,126 @@
+{
+  "uniform_block": {
+    "name": "Params",
+    "size_bytes": 72,
+    "uniforms": [
+      {
+        "name": "COLOR_SPACE",
+        "type": "int",
+        "offset_bytes": 0,
+        "size_bytes": 4
+      },
+      {
+        "name": "ENABLE_ADJUSTMENTS",
+        "type": "int",
+        "offset_bytes": 4,
+        "size_bytes": 4
+      },
+      {
+        "name": "COLOR_PROFILE",
+        "type": "int",
+        "offset_bytes": 8,
+        "size_bytes": 4
+      },
+      {
+        "name": "BRIGHTNESS",
+        "type": "float",
+        "offset_bytes": 12,
+        "size_bytes": 4
+      },
+      {
+        "name": "CONTRAST",
+        "type": "float",
+        "offset_bytes": 16,
+        "size_bytes": 4
+      },
+      {
+        "name": "GAMMA",
+        "type": "float",
+        "offset_bytes": 20,
+        "size_bytes": 4
+      },
+      {
+        "name": "DIGITAL_CONTRAST",
+        "type": "float",
+        "offset_bytes": 24,
+        "size_bytes": 4
+      },
+      {
+        "name": "BLACK_LEVEL_COLOR",
+        "type": "vec3",
+        "offset_bytes": 32,
+        "size_bytes": 12
+      },
+      {
+        "name": "BLACK_LEVEL",
+        "type": "float",
+        "offset_bytes": 44,
+        "size_bytes": 4
+      },
+      {
+        "name": "SATURATION",
+        "type": "float",
+        "offset_bytes": 48,
+        "size_bytes": 4
+      },
+      {
+        "name": "COLOR_TEMPERATURE_KELVIN",
+        "type": "float",
+        "offset_bytes": 52,
+        "size_bytes": 4
+      },
+      {
+        "name": "COLOR_TEMPERATURE_LUMA_PRESERVE",
+        "type": "float",
+        "offset_bytes": 56,
+        "size_bytes": 4
+      },
+      {
+        "name": "RED_GAIN",
+        "type": "float",
+        "offset_bytes": 60,
+        "size_bytes": 4
+      },
+      {
+        "name": "GREEN_GAIN",
+        "type": "float",
+        "offset_bytes": 64,
+        "size_bytes": 4
+      },
+      {
+        "name": "BLUE_GAIN",
+        "type": "float",
+        "offset_bytes": 68,
+        "size_bytes": 4
+      }
+    ]
+  },
+  "vertex": {
+    "samplers": [],
+    "uses_uniform_block": true
+  },
+  "fragment": {
+    "samplers": [
+      "INPUT_TEXTURE_0"
+    ],
+    "uses_uniform_block": true
+  },
+  "entry_points": {
+    "spirv": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "msl": {
+      "vertex": "main0",
+      "fragment": "main0"
+    },
+    "dxil": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "glsl330": {
+      "vertex": "main",
+      "fragment": "main"
+    }
+  }
+}

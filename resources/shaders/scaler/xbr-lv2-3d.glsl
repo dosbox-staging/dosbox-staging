@@ -11,6 +11,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        Main_Pass1
 #pragma output_size Viewport
 
@@ -30,6 +31,18 @@
 #define mul(a,b) (b*a)
 #define saturate(c) clamp(c, 0.0, 1.0)
 
+uniform Params {
+	vec2 INPUT_SIZE_0;
+
+	float XBR_RES;
+
+	float XBR_Y_WEIGHT;
+	float XBR_EQ_THRESHOLD;
+	float XBR_LV2_COEFFICIENT;
+	float XBR_SCALE;
+	float XBR_CORNER_TYPE;
+};
+
 #if defined(VERTEX)
 
 layout (location = 0) in vec2 a_position;
@@ -37,11 +50,7 @@ layout (location = 0) in vec2 a_position;
 out vec2 v_texCoord;
 out vec4 t1;
 
-uniform vec2 INPUT_SIZE_0;
-
 #define SourceSize vec4(INPUT_SIZE_0, 1.0 / INPUT_SIZE_0)
-
-uniform float XBR_RES;
 
 void main()
 {
@@ -63,20 +72,12 @@ in vec4 t1;
 
 out vec4 FragColor;
 
-uniform vec2 INPUT_SIZE_0;
 uniform sampler2D INPUT_TEXTURE_0;
 
 #define Source INPUT_TEXTURE_0
 #define vTexCoord v_texCoord.xy
 
 #define SourceSize vec4(INPUT_SIZE_0, 1.0 / INPUT_SIZE_0)
-
-uniform float XBR_Y_WEIGHT;
-uniform float XBR_EQ_THRESHOLD;
-uniform float XBR_LV2_COEFFICIENT;
-uniform float XBR_RES;
-uniform float XBR_SCALE;
-uniform float XBR_CORNER_TYPE;
 
 const float coef = 2.0;
 const vec3 rgbw  = vec3(14.352, 28.176, 5.472);

@@ -11,6 +11,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        CheckerboardDedither_Pass1
 #pragma wrap_mode0  ClampToEdge
 #pragma output_size VideoMode
@@ -36,6 +37,13 @@ vec3 max_s(vec3 central, vec3 adj1, vec3 adj2)
 	return max(central, min(adj1, adj2));
 }
 
+uniform Params {
+	vec2 INPUT_SIZE_0;
+
+	float CD_BLEND_OPTION;
+	float CD_BLEND_LEVEL;
+};
+
 #if defined(VERTEX)
 
 layout (location = 0) in vec2 a_position;
@@ -54,11 +62,7 @@ in vec2 v_texCoord;
 
 out vec4 FragColor;
 
-uniform vec2 INPUT_SIZE_0;
 uniform sampler2D INPUT_TEXTURE_0;
-
-uniform float CD_BLEND_OPTION;
-uniform float CD_BLEND_LEVEL;
 
 void main()
 {

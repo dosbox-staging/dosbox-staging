@@ -8,6 +8,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        Main_Pass1
 #pragma output_size Viewport
 
@@ -23,6 +24,14 @@
 
 #define mul(a,b) (b*a)
 
+uniform Params {
+	vec2 INPUT_SIZE_0;
+
+	float XBR_EQ_THRESHOLD;
+	float XBR_LV2_COEFFICIENT;
+	float XBR_CORNER_TYPE;
+};
+
 #if defined(VERTEX)
 
 layout (location = 0) in vec2 a_position;
@@ -35,8 +44,6 @@ out vec4 t4;
 out vec4 t5;
 out vec4 t6;
 out vec4 t7;
-
-uniform vec2 INPUT_SIZE_0;
 
 void main()
 {
@@ -73,12 +80,7 @@ in vec4 t7;
 
 out vec4 FragColor;
 
-uniform vec2 INPUT_SIZE_0;
 uniform sampler2D INPUT_TEXTURE_0;
-
-uniform float XBR_EQ_THRESHOLD;
-uniform float XBR_LV2_COEFFICIENT;
-uniform float XBR_CORNER_TYPE;
 
 const vec3 Y = vec3(0.2126, 0.7152, 0.0722);
 

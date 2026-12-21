@@ -1,0 +1,74 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+    float CD_MITIG_NEIGHBOURS;
+    float CD_MITIG_LINES;
+    float CD_ADJUST_VIEW;
+    float CD_USE_GAMMA;
+} _14;
+
+uniform sampler2D INPUT_TEXTURE_0;
+uniform sampler2D INPUT_TEXTURE_1;
+
+in vec2 v_texCoord;
+layout(location = 0) out vec4 FragColor;
+
+void main()
+{
+    vec2 ps = vec2(1.0) / _14.INPUT_SIZE_0;
+    vec2 dx = vec2(1.0, 0.0) * ps;
+    vec2 dy = vec2(0.0, 1.0) * ps;
+    vec4 C = texture(INPUT_TEXTURE_0, v_texCoord);
+    vec4 L = texture(INPUT_TEXTURE_0, v_texCoord - dx);
+    vec4 R = texture(INPUT_TEXTURE_0, v_texCoord + dx);
+    vec4 U = texture(INPUT_TEXTURE_0, v_texCoord - dy);
+    vec4 D = texture(INPUT_TEXTURE_0, v_texCoord + dy);
+    vec4 UL = texture(INPUT_TEXTURE_0, (v_texCoord - dx) - dy);
+    vec4 UR = texture(INPUT_TEXTURE_0, (v_texCoord + dx) - dy);
+    vec4 DL = texture(INPUT_TEXTURE_0, (v_texCoord - dx) + dy);
+    vec4 DR = texture(INPUT_TEXTURE_0, (v_texCoord + dx) + dy);
+    vec4 L2 = texture(INPUT_TEXTURE_0, v_texCoord - (dx * 2.0));
+    vec4 R2 = texture(INPUT_TEXTURE_0, v_texCoord + (dx * 2.0));
+    vec4 U2 = texture(INPUT_TEXTURE_0, v_texCoord - (dy * 2.0));
+    vec4 D2 = texture(INPUT_TEXTURE_0, v_texCoord + (dy * 2.0));
+    vec4 L3 = texture(INPUT_TEXTURE_0, v_texCoord - (dx * 3.0));
+    vec4 R3 = texture(INPUT_TEXTURE_0, v_texCoord + (dx * 3.0));
+    vec4 U3 = texture(INPUT_TEXTURE_0, v_texCoord - (dy * 3.0));
+    vec4 D3 = texture(INPUT_TEXTURE_0, v_texCoord + (dy * 3.0));
+    vec3 color = C.xyz;
+    vec3 oriC = texture(INPUT_TEXTURE_1, v_texCoord).xyz;
+    float count = 0.0;
+    float count2 = 0.0;
+    float count3 = 0.0;
+    count += step(9.999999717180685365747194737196e-10, L.w);
+    count += step(9.999999717180685365747194737196e-10, R.w);
+    count += step(9.999999717180685365747194737196e-10, U.w);
+    count += step(9.999999717180685365747194737196e-10, D.w);
+    count += step(9.999999717180685365747194737196e-10, ((UL.w * UR.w) * DL.w) * DR.w);
+    count2 += step(9.999999717180685365747194737196e-10, ((((L.w * UL.w) * U.w) + ((U.w * UR.w) * R.w)) + ((R.w * DR.w) * D.w)) + ((D.w * DL.w) * L.w));
+    count3 += step(9.999999717180685365747194737196e-10, (L3.w * L2.w) * L.w);
+    count3 += step(9.999999717180685365747194737196e-10, (L2.w * L.w) * R.w);
+    count3 += step(9.999999717180685365747194737196e-10, (L.w * R.w) * R2.w);
+    count3 += step(9.999999717180685365747194737196e-10, (R.w * R2.w) * R3.w);
+    count3 += step(9.999999717180685365747194737196e-10, (U3.w * U2.w) * U.w);
+    count3 += step(9.999999717180685365747194737196e-10, (U2.w * U.w) * D.w);
+    count3 += step(9.999999717180685365747194737196e-10, (U.w * D.w) * D2.w);
+    count3 += step(9.999999717180685365747194737196e-10, (D.w * D2.w) * D3.w);
+    if ((count < _14.CD_MITIG_NEIGHBOURS) && (count2 < 1.0))
+    {
+        color = oriC;
+    }
+    else
+    {
+        if ((_14.CD_MITIG_LINES == 1.0) && (count3 < 1.0))
+        {
+            color = oriC;
+        }
+    }
+    float luma_diff = abs(dot(oriC, vec3(0.2989999949932098388671875, 0.58700001239776611328125, 0.114000000059604644775390625)) - dot(color, vec3(0.2989999949932098388671875, 0.58700001239776611328125, 0.114000000059604644775390625)));
+    color = mix(color, vec3(luma_diff), vec3(_14.CD_ADJUST_VIEW));
+    FragColor = vec4(pow(color, vec3(1.0 / (_14.CD_USE_GAMMA + 1.0), 1.0 / (_14.CD_USE_GAMMA + 1.0), 1.0 / (_14.CD_USE_GAMMA + 1.0))), 1.0);
+}
+

@@ -5,6 +5,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        IntegerDownscale
 #pragma output_size VideoMode
 

@@ -6,5 +6,9 @@
 # use Unix line endings for Linux/macOS shell scripts
 *.sh 	text eol=lf
 
+# compiled shaders (SPIR-V, DXIL)
+*.spv	binary
+*.dxil	binary
+
 # for github linguist 
 *.h	linguist-language=C++

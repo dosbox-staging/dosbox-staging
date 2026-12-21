@@ -11,6 +11,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        Main_Pass1
 #pragma output_size Viewport
 
@@ -26,6 +27,17 @@
 
 */
 
+uniform Params {
+	vec2 INPUT_SIZE_0;
+	vec2 OUTPUT_SIZE;
+
+	float XBR_Y_WEIGHT;
+	float XBR_EQ_THRESHOLD;
+	float XBR_EQ_THRESHOLD2;
+	float XBR_LV2_COEFFICIENT;
+	float XBR_CORNER_TYPE;
+};
+
 #if defined(VERTEX)
 
 layout (location = 0) in vec2 a_position;
@@ -38,9 +50,6 @@ out vec4 t4;
 out vec4 t5;
 out vec4 t6;
 out vec4 t7;
-
-uniform vec2 INPUT_SIZE_0;
-uniform vec2 OUTPUT_SIZE;
 
 void main()
 {
@@ -81,8 +90,6 @@ in vec4 t7;
 
 out vec4 FragColor;
 
-uniform vec2 INPUT_SIZE_0;
-uniform vec2 OUTPUT_SIZE;
 uniform sampler2D INPUT_TEXTURE_0;
 
 // compatibility #defines
@@ -92,12 +99,6 @@ uniform sampler2D INPUT_TEXTURE_0;
 
 #define SourceSize vec4(INPUT_SIZE_0, 1.0 / INPUT_SIZE_0) //either TextureSize or InputSize
 #define OutputSize vec4(OUTPUT_SIZE, 1.0 / OUTPUT_SIZE)
-
-uniform float XBR_Y_WEIGHT;
-uniform float XBR_EQ_THRESHOLD;
-uniform float XBR_EQ_THRESHOLD2;
-uniform float XBR_LV2_COEFFICIENT;
-uniform float XBR_CORNER_TYPE;
 
 const mat3 yuv = mat3(0.299, 0.587, 0.114, -0.169, -0.331, 0.499, 0.499, -0.418, -0.0813);
 const vec4 delta = vec4(0.4, 0.4, 0.4, 0.4);
@@ -122,12 +123,12 @@ bvec4 eq2(vec4 A, vec4 B)
 	return lessThan(df(A, B), vec4(XBR_EQ_THRESHOLD2));
 }
 
-bvec4 and(bvec4 A, bvec4 B)
+bvec4 bvec_and(bvec4 A, bvec4 B)
 {
 	return bvec4(A.x && B.x, A.y && B.y, A.z && B.z, A.w && B.w);
 }
 
-bvec4 or(bvec4 A, bvec4 B)
+bvec4 bvec_or(bvec4 A, bvec4 B)
 {
 	return bvec4(A.x || B.x, A.y || B.y, A.z || B.z, A.w || B.w);
 }
@@ -221,33 +222,33 @@ void main()
 
 	// It uses CORNER_C if none of the others are defined.
     if (XBR_CORNER_TYPE == 1.0) {
-		interp_restriction_lv1 = and(notEqual(e, f), notEqual(e, h));
+		interp_restriction_lv1 = bvec_and(notEqual(e, f), notEqual(e, h));
 
 	} else if (XBR_CORNER_TYPE == 2.0) {
-		interp_restriction_lv1 = and(and(notEqual(e,f) , notEqual(e,h))  ,
-									( or(or(and(and(or(and(not(eq(f,b)) ,  not(eq(h,d))) ,
+		interp_restriction_lv1 = bvec_and(bvec_and(notEqual(e,f) , notEqual(e,h))  ,
+									( bvec_or(bvec_or(bvec_and(bvec_and(bvec_or(bvec_and(not(eq(f,b)) ,  not(eq(h,d))) ,
 									eq(e,i)) , not(eq(f,i4))) , not(eq(h,i5))) , eq(e,g)) , eq(e,c)) ) );
 	//commenting this one out because something got broken
 	/*else if(XBR_CORNER_TYPE == 6.0)
-		{interp_restriction_lv1 = and(and(and(notEqual(e,f) , notEqual(e,h))  ,
-									( or(or(and(and(or(and(not(eq(f,b)) , not(eq(h,d))) ,
+		{interp_restriction_lv1 = bvec_and(bvec_and(bvec_and(notEqual(e,f) , notEqual(e,h))  ,
+									( bvec_or(bvec_or(bvec_and(bvec_and(bvec_or(bvec_and(not(eq(f,b)) , not(eq(h,d))) ,
 									eq(e,i)) , not(eq(f,i4))) , not(eq(h,i5))) , eq(e,g)) ,
-									eq(e,c)) )) , (and(or(or(or(or(and(notEqual(f,f4) , notEqual(f,i)) ,
-									and(notEqual(h,h5) , notEqual(h,i))) , notEqual(h,g)) , notEqual(f,c)) ,
+									eq(e,c)) )) , (bvec_and(bvec_or(bvec_or(bvec_or(bvec_or(bvec_and(notEqual(f,f4) , notEqual(f,i)) ,
+									bvec_and(notEqual(h,h5) , notEqual(h,i))) , notEqual(h,g)) , notEqual(f,c)) ,
 									eq(b,c1)) , eq(d,g0))));} */
 	} else {
-		interp_restriction_lv1 = and(and(notEqual(e, f), notEqual(e, h)),
-								 or(or(and(not(eq(f,b)), not(eq(f,c))),
-									   and(not(eq(h,d)), not(eq(h,g)))),
-									or(and(eq(e,i), or(and(not(eq(f,f4)), not(eq(f,i4))),
-													   and(not(eq(h,h5)), not(eq(h,i5))))),
-									   or(eq(e,g), eq(e,c)))));
+		interp_restriction_lv1 = bvec_and(bvec_and(notEqual(e, f), notEqual(e, h)),
+								 bvec_or(bvec_or(bvec_and(not(eq(f,b)), not(eq(f,c))),
+									   bvec_and(not(eq(h,d)), not(eq(h,g)))),
+									bvec_or(bvec_and(eq(e,i), bvec_or(bvec_and(not(eq(f,f4)), not(eq(f,i4))),
+													   bvec_and(not(eq(h,h5)), not(eq(h,i5))))),
+									   bvec_or(eq(e,g), eq(e,c)))));
 	}
 
-	interp_restriction_lv2_left = and(notEqual(e, g), notEqual(d, g));
-	interp_restriction_lv2_up   = and(notEqual(e, c), notEqual(b, c));
-	interp_restriction_lv3_left = and(eq2(g,g0), not(eq2(d0,g0)));
-	interp_restriction_lv3_up   = and(eq2(c,c1), not(eq2(b1,c1)));
+	interp_restriction_lv2_left = bvec_and(notEqual(e, g), notEqual(d, g));
+	interp_restriction_lv2_up   = bvec_and(notEqual(e, c), notEqual(b, c));
+	interp_restriction_lv3_left = bvec_and(eq2(g,g0), not(eq2(d0,g0)));
+	interp_restriction_lv3_up   = bvec_and(eq2(c,c1), not(eq2(b1,c1)));
 
 	vec4 fx45 = smoothstep(Co - delta, Co + delta, fx);
 	vec4 fx30 = smoothstep(Cx - delta, Cx + delta, fx_left);
@@ -255,17 +256,17 @@ void main()
 	vec4 fx15 = smoothstep(Cz - delta, Cz + delta, fx3_left);
 	vec4 fx75 = smoothstep(Cw - delta, Cw + delta, fx3_up);
 
-	edr = and(lessThan(weighted_distance( e, c, g, i, h5, f4, h, f), weighted_distance( h, d, i5, f, i4, b, e, i)), interp_restriction_lv1);
-	edr_left = and(lessThanEqual((XBR_LV2_COEFFICIENT*df(f,g)), df(h,c)), interp_restriction_lv2_left);
-	edr_up   = and(greaterThanEqual(df(f,g), (XBR_LV2_COEFFICIENT*df(h,c))), interp_restriction_lv2_up);
+	edr = bvec_and(lessThan(weighted_distance( e, c, g, i, h5, f4, h, f), weighted_distance( h, d, i5, f, i4, b, e, i)), interp_restriction_lv1);
+	edr_left = bvec_and(lessThanEqual((XBR_LV2_COEFFICIENT*df(f,g)), df(h,c)), interp_restriction_lv2_left);
+	edr_up   = bvec_and(greaterThanEqual(df(f,g), (XBR_LV2_COEFFICIENT*df(h,c))), interp_restriction_lv2_up);
 	edr3_left = interp_restriction_lv3_left;
 	edr3_up = interp_restriction_lv3_up;
 
-	nc45 = and(edr, bvec4(fx45));
-	nc30 = and(edr, and(edr_left, bvec4(fx30)));
-	nc60 = and(edr, and(edr_up, bvec4(fx60)));
-	nc15 = and(and(edr, edr_left), and(edr3_left, bvec4(fx15)));
-	nc75 = and(and(edr, edr_up), and(edr3_up, bvec4(fx75)));
+	nc45 = bvec_and(edr, bvec4(fx45));
+	nc30 = bvec_and(edr, bvec_and(edr_left, bvec4(fx30)));
+	nc60 = bvec_and(edr, bvec_and(edr_up, bvec4(fx60)));
+	nc15 = bvec_and(bvec_and(edr, edr_left), bvec_and(edr3_left, bvec4(fx15)));
+	nc75 = bvec_and(bvec_and(edr, edr_up), bvec_and(edr3_up, bvec4(fx75)));
 
 	px = lessThanEqual(df(e, f), df(e, h));
 

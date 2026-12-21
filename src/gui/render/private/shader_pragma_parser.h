@@ -12,7 +12,10 @@
 
 namespace ShaderPragma {
 
+enum class Dialect { OpenGl, Vulkan };
+
 struct ParseResult {
+	Dialect dialect                               = Dialect::OpenGl;
 	ShaderPreset preset                           = {};
 	std::string pass_name                         = {};
 	std::vector<std::string> input_ids            = {};

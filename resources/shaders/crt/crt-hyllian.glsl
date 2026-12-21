@@ -12,6 +12,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        Main_Pass1
 #pragma output_size Viewport
 
@@ -38,13 +39,30 @@
 #define GAMMA_IN(color)   pow(color, vec4(INPUT_GAMMA, INPUT_GAMMA, INPUT_GAMMA, INPUT_GAMMA))
 #define GAMMA_OUT(color)  pow(color, vec4(1.0 / OUTPUT_GAMMA, 1.0 / OUTPUT_GAMMA, 1.0 / OUTPUT_GAMMA, 1.0 / OUTPUT_GAMMA))
 
+uniform Params {
+	vec2 INPUT_SIZE_0;
+	vec2 OUTPUT_SIZE;
+
+	float BEAM_PROFILE;
+	float HFILTER_PROFILE;
+	float BEAM_MIN_WIDTH;
+	float BEAM_MAX_WIDTH;
+	float SCANLINES_STRENGTH;
+	float COLOR_BOOST;
+	float SHARPNESS_HACK;
+	float PHOSPHOR_LAYOUT;
+	float MASK_INTENSITY;
+	float CRT_ANTI_RINGING;
+	float INPUT_GAMMA;
+	float OUTPUT_GAMMA;
+	float VSCANLINES;
+};
+
 #if defined(VERTEX)
 
 layout (location = 0) in vec2 a_position;
 
 out vec2 v_texCoord;
-
-uniform vec2 INPUT_SIZE_0;
 
 void main()
 {
@@ -59,24 +77,7 @@ in vec2 v_texCoord;
 
 out vec4 FragColor;
 
-uniform vec2 INPUT_SIZE_0;
 uniform sampler2D INPUT_TEXTURE_0;
-
-uniform vec2 OUTPUT_START_OFFSET;
-
-uniform float BEAM_PROFILE;
-uniform float HFILTER_PROFILE;
-uniform float BEAM_MIN_WIDTH;
-uniform float BEAM_MAX_WIDTH;
-uniform float SCANLINES_STRENGTH;
-uniform float COLOR_BOOST;
-uniform float SHARPNESS_HACK;
-uniform float PHOSPHOR_LAYOUT;
-uniform float MASK_INTENSITY;
-uniform float CRT_ANTI_RINGING;
-uniform float INPUT_GAMMA;
-uniform float OUTPUT_GAMMA;
-uniform float VSCANLINES;
 
 /*
     A collection of CRT mask effects that work with LCD subpixel structures for
@@ -530,7 +531,7 @@ void main()
 	vec4 color = color_boost * (color0 * d0 + color1 * d1);
 
 	// Mask
-	vec2 mask_coords = gl_FragCoord.xy - OUTPUT_START_OFFSET; // v_texCoord.xy * OutputSize.xy;
+	vec2 mask_coords = v_texCoord.xy * OUTPUT_SIZE;
 	mask_coords      = mix(mask_coords.xy, mask_coords.yx, VSCANLINES);
 	color.rgb *= mask_weights(mask_coords, MASK_INTENSITY, int(PHOSPHOR_LAYOUT));
 

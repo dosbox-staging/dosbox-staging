@@ -1,0 +1,84 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+} _94;
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+in vec2 v_texCoord;
+layout(location = 0) out vec4 FragColor;
+
+vec3 getadvmame3xtexel(inout vec2 coord)
+{
+    vec2 base = floor(coord / vec2(3.0)) + vec2(0.5);
+    coord = mod(coord, vec2(3.0));
+    bvec2 l = lessThan(coord, vec2(1.0));
+    bvec2 h = greaterThanEqual(coord, vec2(2.0));
+    bvec2 m = equal(l, h);
+    vec2 left = vec2(h.x ? 1.0 : (-1.0), 0.0);
+    vec2 up = vec2(0.0, h.y ? 1.0 : (-1.0));
+    if (all(equal(l, h)))
+    {
+        left.x = 0.0;
+    }
+    if (m.y)
+    {
+        left -= up;
+        up += left;
+        left = up - left;
+    }
+    vec3 c0 = texture(INPUT_TEXTURE_0, ((base + up) + left) / _94.INPUT_SIZE_0).xyz;
+    vec3 c1 = texture(INPUT_TEXTURE_0, (base + up) / _94.INPUT_SIZE_0).xyz;
+    vec3 c2 = texture(INPUT_TEXTURE_0, ((base + up) - left) / _94.INPUT_SIZE_0).xyz;
+    vec3 c3 = texture(INPUT_TEXTURE_0, (base + left) / _94.INPUT_SIZE_0).xyz;
+    vec3 c4 = texture(INPUT_TEXTURE_0, base / _94.INPUT_SIZE_0).xyz;
+    vec3 c5 = texture(INPUT_TEXTURE_0, (base - left) / _94.INPUT_SIZE_0).xyz;
+    vec3 c7 = texture(INPUT_TEXTURE_0, (base - up) / _94.INPUT_SIZE_0).xyz;
+    bool outer = any(notEqual(c1, c7)) && any(notEqual(c3, c5));
+    bool _179 = all(equal(c3, c1));
+    bool _190;
+    if (_179)
+    {
+        _190 = (!any(m)) || any(notEqual(c4, c2));
+    }
+    else
+    {
+        _190 = _179;
+    }
+    bool check1 = _190;
+    bool check2 = (any(m) && all(equal(c5, c1))) && any(notEqual(c4, c0));
+    bool _210;
+    if (outer)
+    {
+        _210 = check1 || check2;
+    }
+    else
+    {
+        _210 = outer;
+    }
+    bvec3 _213 = bvec3(_210);
+    return vec3(_213.x ? c1.x : c4.x, _213.y ? c1.y : c4.y, _213.z ? c1.z : c4.z);
+}
+
+void main()
+{
+    vec2 coord = v_texCoord;
+    coord -= vec2(0.5);
+    vec2 param = coord;
+    vec3 _227 = getadvmame3xtexel(param);
+    vec3 c0 = _227;
+    vec2 param_1 = coord + vec2(1.0, 0.0);
+    vec3 _233 = getadvmame3xtexel(param_1);
+    vec3 c1 = _233;
+    vec2 param_2 = coord + vec2(0.0, 1.0);
+    vec3 _239 = getadvmame3xtexel(param_2);
+    vec3 c2 = _239;
+    vec2 param_3 = coord + vec2(1.0);
+    vec3 _244 = getadvmame3xtexel(param_3);
+    vec3 c3 = _244;
+    coord = fract(max(coord, vec2(0.0)));
+    FragColor = vec4(mix(mix(c0, c1, vec3(coord.x)), mix(c2, c3, vec3(coord.x)), vec3(coord.y)), 1.0);
+}
+

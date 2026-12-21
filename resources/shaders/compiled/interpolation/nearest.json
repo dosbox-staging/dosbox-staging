@@ -1,0 +1,35 @@
+{
+  "uniform_block": {
+    "name": "",
+    "size_bytes": 0,
+    "uniforms": []
+  },
+  "vertex": {
+    "samplers": [],
+    "uses_uniform_block": false
+  },
+  "fragment": {
+    "samplers": [
+      "INPUT_TEXTURE_0"
+    ],
+    "uses_uniform_block": false
+  },
+  "entry_points": {
+    "spirv": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "msl": {
+      "vertex": "main0",
+      "fragment": "main0"
+    },
+    "dxil": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "glsl330": {
+      "vertex": "main",
+      "fragment": "main"
+    }
+  }
+}

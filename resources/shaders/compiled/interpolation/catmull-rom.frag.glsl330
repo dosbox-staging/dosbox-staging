@@ -1,0 +1,60 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+} _22;
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+in vec2 v_texCoord;
+layout(location = 0) out vec4 FragColor;
+
+vec4 texture_linear(sampler2D tex, vec2 uv)
+{
+    vec2 texCoord = (uv * _22.INPUT_SIZE_0) - vec2(0.5);
+    vec2 s0t0 = floor(texCoord) + vec2(0.5);
+    vec2 s0t1 = s0t0 + vec2(0.0, 1.0);
+    vec2 s1t0 = s0t0 + vec2(1.0, 0.0);
+    vec2 s1t1 = s0t0 + vec2(1.0);
+    vec2 invTexSize = vec2(1.0) / _22.INPUT_SIZE_0;
+    vec4 c_s0t0 = pow(texture(tex, s0t0 * invTexSize), vec4(2.2000000476837158203125));
+    vec4 c_s0t1 = pow(texture(tex, s0t1 * invTexSize), vec4(2.2000000476837158203125));
+    vec4 c_s1t0 = pow(texture(tex, s1t0 * invTexSize), vec4(2.2000000476837158203125));
+    vec4 c_s1t1 = pow(texture(tex, s1t1 * invTexSize), vec4(2.2000000476837158203125));
+    vec2 weight = fract(texCoord);
+    vec4 c0 = c_s0t0 + ((c_s1t0 - c_s0t0) * weight.x);
+    vec4 c1 = c_s0t1 + ((c_s1t1 - c_s0t1) * weight.x);
+    return c0 + ((c1 - c0) * weight.y);
+}
+
+void main()
+{
+    vec2 samplePos = v_texCoord * _22.INPUT_SIZE_0;
+    vec2 texCoord1 = floor(samplePos - vec2(0.5)) + vec2(0.5);
+    vec2 f = samplePos - texCoord1;
+    vec2 w0 = f * (vec2(-0.5) + (f * (vec2(1.0) - (f * 0.5))));
+    vec2 w1 = vec2(1.0) + ((f * f) * (vec2(-2.5) + (f * 1.5)));
+    vec2 w2 = f * (vec2(0.5) + (f * (vec2(2.0) - (f * 1.5))));
+    vec2 w3 = (f * f) * (vec2(-0.5) + (f * 0.5));
+    vec2 w12 = w1 + w2;
+    vec2 offset12 = w2 / (w1 + w2);
+    vec2 texCoord0 = texCoord1 - vec2(1.0);
+    vec2 texCoord3 = texCoord1 + vec2(2.0);
+    vec2 texCoord12 = texCoord1 + offset12;
+    texCoord0 /= _22.INPUT_SIZE_0;
+    texCoord3 /= _22.INPUT_SIZE_0;
+    texCoord12 /= _22.INPUT_SIZE_0;
+    vec2 param = vec2(texCoord0.x, texCoord0.y);
+    vec2 param_1 = vec2(texCoord12.x, texCoord0.y);
+    vec2 param_2 = vec2(texCoord3.x, texCoord0.y);
+    vec2 param_3 = vec2(texCoord0.x, texCoord12.y);
+    vec2 param_4 = vec2(texCoord12.x, texCoord12.y);
+    vec2 param_5 = vec2(texCoord3.x, texCoord12.y);
+    vec2 param_6 = vec2(texCoord0.x, texCoord3.y);
+    vec2 param_7 = vec2(texCoord12.x, texCoord3.y);
+    vec2 param_8 = vec2(texCoord3.x, texCoord3.y);
+    vec4 color = (((((((((texture_linear(INPUT_TEXTURE_0, param) * w0.x) * w0.y) + ((texture_linear(INPUT_TEXTURE_0, param_1) * w12.x) * w0.y)) + ((texture_linear(INPUT_TEXTURE_0, param_2) * w3.x) * w0.y)) + ((texture_linear(INPUT_TEXTURE_0, param_3) * w0.x) * w12.y)) + ((texture_linear(INPUT_TEXTURE_0, param_4) * w12.x) * w12.y)) + ((texture_linear(INPUT_TEXTURE_0, param_5) * w3.x) * w12.y)) + ((texture_linear(INPUT_TEXTURE_0, param_6) * w0.x) * w3.y)) + ((texture_linear(INPUT_TEXTURE_0, param_7) * w12.x) * w3.y)) + ((texture_linear(INPUT_TEXTURE_0, param_8) * w3.x) * w3.y);
+    FragColor = pow(color, vec4(0.4545454680919647216796875));
+}
+

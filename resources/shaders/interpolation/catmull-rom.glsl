@@ -20,6 +20,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        Main_Pass1
 #pragma output_size Viewport
 
@@ -27,6 +28,10 @@
 #pragma force_no_pixel_doubling on
 
 */
+
+uniform Params {
+	vec2 INPUT_SIZE_0;
+};
 
 #if defined(VERTEX)
 
@@ -47,14 +52,13 @@ in vec2 v_texCoord;
 
 out vec4 FragColor;
 
-uniform vec2 INPUT_SIZE_0;
 uniform sampler2D INPUT_TEXTURE_0;
 
 #define GAMMA             2.2
 #define GAMMA_IN(color)   pow(color, vec4(GAMMA))
 #define GAMMA_OUT(color)  pow(color, vec4(1.0 / GAMMA))
 
-vec4 texture_linear(in sampler2D sampler, in vec2 uv)
+vec4 texture_linear(in sampler2D tex, in vec2 uv)
 {
 	// subtract 0.5 here and add it again after the floor to centre the texel
 	vec2 texCoord = uv * INPUT_SIZE_0 - vec2(0.5);
@@ -66,10 +70,10 @@ vec4 texture_linear(in sampler2D sampler, in vec2 uv)
 
 	vec2 invTexSize = 1.0 / INPUT_SIZE_0;
 
-	vec4 c_s0t0 = GAMMA_IN(texture(sampler, s0t0 * invTexSize));
-	vec4 c_s0t1 = GAMMA_IN(texture(sampler, s0t1 * invTexSize));
-	vec4 c_s1t0 = GAMMA_IN(texture(sampler, s1t0 * invTexSize));
-	vec4 c_s1t1 = GAMMA_IN(texture(sampler, s1t1 * invTexSize));
+	vec4 c_s0t0 = GAMMA_IN(texture(tex, s0t0 * invTexSize));
+	vec4 c_s0t1 = GAMMA_IN(texture(tex, s0t1 * invTexSize));
+	vec4 c_s1t0 = GAMMA_IN(texture(tex, s1t0 * invTexSize));
+	vec4 c_s1t1 = GAMMA_IN(texture(tex, s1t1 * invTexSize));
 
 	vec2 weight = fract(texCoord);
 

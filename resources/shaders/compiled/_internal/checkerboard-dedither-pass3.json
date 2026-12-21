@@ -1,0 +1,67 @@
+{
+  "uniform_block": {
+    "name": "Params",
+    "size_bytes": 24,
+    "uniforms": [
+      {
+        "name": "INPUT_SIZE_0",
+        "type": "vec2",
+        "offset_bytes": 0,
+        "size_bytes": 8
+      },
+      {
+        "name": "CD_MITIG_NEIGHBOURS",
+        "type": "float",
+        "offset_bytes": 8,
+        "size_bytes": 4
+      },
+      {
+        "name": "CD_MITIG_LINES",
+        "type": "float",
+        "offset_bytes": 12,
+        "size_bytes": 4
+      },
+      {
+        "name": "CD_ADJUST_VIEW",
+        "type": "float",
+        "offset_bytes": 16,
+        "size_bytes": 4
+      },
+      {
+        "name": "CD_USE_GAMMA",
+        "type": "float",
+        "offset_bytes": 20,
+        "size_bytes": 4
+      }
+    ]
+  },
+  "vertex": {
+    "samplers": [],
+    "uses_uniform_block": true
+  },
+  "fragment": {
+    "samplers": [
+      "INPUT_TEXTURE_0",
+      "INPUT_TEXTURE_1"
+    ],
+    "uses_uniform_block": true
+  },
+  "entry_points": {
+    "spirv": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "msl": {
+      "vertex": "main0",
+      "fragment": "main0"
+    },
+    "dxil": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "glsl330": {
+      "vertex": "main",
+      "fragment": "main"
+    }
+  }
+}

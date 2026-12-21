@@ -7,10 +7,12 @@
 #include <cassert>
 #include <fstream>
 #include <unordered_map>
+#include <variant>
 
 #include <SDL3/SDL.h>
 
 #include "simpleini/SimpleIni.h"
+#include "json/json.h"
 
 #include "misc/notifications.h"
 #include "private/shader_pragma_parser.h"
@@ -20,6 +22,65 @@
 CHECK_NARROWING();
 
 // #define DEBUG_SHADER_MANAGER
+
+namespace {
+
+constexpr auto CompiledShadersDir = "compiled";
+
+// Returns the reflection data, or the JSON parser's error text
+std::variant<ShaderReflection, std::string> parse_reflection(const std::string& json_str)
+{
+	try {
+		const auto json   = nlohmann::json::parse(json_str);
+		const auto& block = json.at("uniform_block");
+
+		ShaderReflection reflection = {};
+
+		reflection.uniform_block_name = block.at("name").get<std::string>();
+		reflection.uniform_block_size_bytes = block.at("size_bytes").get<int>();
+
+		for (const auto& uniform : block.at("uniforms")) {
+			reflection.uniforms.push_back(
+			        {uniform.at("name").get<std::string>(),
+			         uniform.at("type").get<std::string>(),
+			         uniform.at("offset_bytes").get<int>(),
+			         uniform.at("size_bytes").get<int>()});
+		}
+		return reflection;
+	} catch (const nlohmann::json::exception& e) {
+		return e.what();
+	}
+}
+
+// The compiled files are in the `compiled` folder of the `shaders` resource
+// folder that has the shader, e.g. `resources/shaders/interpolation/sharp.glsl`
+// has `resources/shaders/compiled/interpolation/sharp.*`. Returns that path
+// without the extensions, or nothing if the shader is outside the `shaders`
+// resource folders.
+std::optional<std_fs::path> get_compiled_shader_basename(const std_fs::path& source_path)
+{
+	std::error_code ec = {};
+
+	const auto path = std_fs::canonical(source_path, ec);
+	if (ec) {
+		return {};
+	}
+	for (const auto& parent : get_resource_parent_paths()) {
+		const auto dir = std_fs::weakly_canonical(parent / ShadersDir, ec);
+		if (ec) {
+			continue;
+		}
+		auto relative_path = path.lexically_relative(dir);
+		if (relative_path.empty() || *relative_path.begin() == "..") {
+			continue;
+		}
+		return dir / CompiledShadersDir /
+		       relative_path.replace_extension("");
+	}
+	return {};
+}
+
+} // namespace
 
 ShaderDescriptor ShaderDescriptor::FromString(const std::string& descriptor,
                                               const std::string& extension)
@@ -98,14 +159,14 @@ std::optional<std::pair<Shader, ShaderPreset>> ShaderManager::ForceReloadShader(
 		        descriptor.shader_name.c_str());
 		return {};
 	}
-	const auto shader = *maybe_shader;
+	auto shader = *maybe_shader;
 
 	auto replace_cached_shader = [&] {
 		// Replace reloaded shader in the cache
 		const auto& shader_key = descriptor.shader_name;
 		assert(shader_cache.contains(shader_key));
 
-		glDeleteProgram(shader_cache[shader_key].program_object);
+		shader_cache[shader_key].Delete();
 		shader_cache[shader_key] = shader;
 	};
 
@@ -123,6 +184,9 @@ std::optional<std::pair<Shader, ShaderPreset>> ShaderManager::ForceReloadShader(
 	if (!maybe_preset) {
 		LOG_ERR("RENDER: Error reloading shader preset '%s'",
 		        descriptor.ToString().c_str());
+
+		// Keep using the cached shader; the reloaded one isn't used
+		shader.Delete();
 		return {};
 	}
 	const auto& preset = *maybe_preset;
@@ -144,8 +208,9 @@ std::optional<Shader> ShaderManager::LoadAndBuildShader(const std::string& shade
 {
 	constexpr auto GlslExtension = ".glsl";
 
-	auto maybe_shader_source = FindShaderAndReadSource(shader_name + GlslExtension);
-	if (!maybe_shader_source) {
+	const auto maybe_shader_file = FindShaderAndReadSource(shader_name +
+	                                                       GlslExtension);
+	if (!maybe_shader_file) {
 		// List all the existing shaders for the user
 		// TODO convert to notification
 		LOG_ERR("RENDER: Shader file '%s' not found", shader_name.c_str());
@@ -157,7 +222,7 @@ std::optional<Shader> ShaderManager::LoadAndBuildShader(const std::string& shade
 		return {};
 	}
 
-	const auto& shader_source = *maybe_shader_source;
+	const auto& shader_source = maybe_shader_file->source;
 
 	const auto maybe_pragmas = ShaderPragma::Parse(shader_name, shader_source);
 	if (!maybe_pragmas) {
@@ -176,11 +241,71 @@ std::optional<Shader> ShaderManager::LoadAndBuildShader(const std::string& shade
 	               pragmas.output_size,
 	               pragmas.preset};
 
-	if (!shader.BuildShaderProgram(shader_source)) {
+	const auto is_built = (pragmas.dialect == ShaderPragma::Dialect::Vulkan)
+	                            ? LoadCompiledShader(maybe_shader_file->path,
+	                                                 shader_name,
+	                                                 shader)
+	                            : shader.BuildShaderProgram(shader_source);
+	if (!is_built) {
 		LOG_ERR("RENDER: Error loading shader '%s'", shader_name.c_str());
 		return {};
 	}
 	return shader;
+}
+
+bool ShaderManager::LoadCompiledShader(const std_fs::path& source_path,
+                                       const std::string& shader_name, Shader& shader)
+{
+	const auto basename = get_compiled_shader_basename(source_path);
+	
+	if (!basename) {
+		LOG_ERR("RENDER: Vulkan GLSL shader '%s' is outside the 'shaders' "
+		        "resource folders; only bundled shaders can be Vulkan GLSL",
+		        shader_name.c_str());
+		return false;
+	}
+
+	const auto vertex_path = basename->string() + ".vert.glsl330";
+	const auto vertex_file = FindShaderAndReadSource(vertex_path);
+
+	if (!vertex_file) {
+		LOG_ERR("RENDER: Compiled vertex stage of shader '%s' not found: '%s'",
+		        shader_name.c_str(),
+		        vertex_path.c_str());
+		return false;
+	}
+
+	const auto fragment_path = basename->string() + ".frag.glsl330";
+	const auto fragment_file = FindShaderAndReadSource(fragment_path);
+
+	if (!fragment_file) {
+		LOG_ERR("RENDER: Compiled fragment stage of shader '%s' not found: '%s'",
+		        shader_name.c_str(),
+		        fragment_path.c_str());
+		return false;
+	}
+
+	const auto reflection_path = basename->string() + ".json";
+	const auto reflection_file = FindShaderAndReadSource(reflection_path);
+	if (!reflection_file) {
+		LOG_ERR("RENDER: Reflection data of shader '%s' not found: '%s'",
+		        shader_name.c_str(),
+		        reflection_path.c_str());
+		return false;
+	}
+
+	const auto reflection = parse_reflection(reflection_file->source);
+
+	if (const auto error = std::get_if<std::string>(&reflection)) {
+		LOG_ERR("RENDER: Invalid reflection data of shader '%s': %s",
+		        shader_name.c_str(),
+		        error->c_str());
+		return false;
+	}
+
+	return shader.BuildCompiledShaderProgram(vertex_file->source,
+	                                         fragment_file->source,
+	                                         std::get<ShaderReflection>(reflection));
 }
 
 ShaderPreset ShaderManager::LoadShaderPresetOrDefault(const ShaderDescriptor& descriptor)
@@ -382,7 +507,7 @@ void ShaderManager::AddMessages()
 	MSG_Add("DOSBOX_HELP_LIST_SHADERS_LIST", "Path '%s' has:");
 }
 
-std::optional<std::string> ShaderManager::FindShaderAndReadSource(
+std::optional<ShaderManager::ShaderFile> ShaderManager::FindShaderAndReadSource(
         const std::string& shader_name_with_extension)
 {
 	auto read_shader = [&](const std_fs::path& path) -> std::optional<std::string> {
@@ -412,7 +537,11 @@ std::optional<std::string> ShaderManager::FindShaderAndReadSource(
 	for (const auto& path : candidate_paths) {
 		if (std_fs::exists(path) &&
 		    (std_fs::is_regular_file(path) || std_fs::is_symlink(path))) {
-			return read_shader(path);
+			const auto source = read_shader(path);
+			if (!source) {
+				return {};
+			}
+			return ShaderFile{path, *source};
 		}
 	}
 	return {};

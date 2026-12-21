@@ -1,0 +1,346 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    int COLOR_SPACE;
+    int ENABLE_ADJUSTMENTS;
+    int COLOR_PROFILE;
+    float BRIGHTNESS;
+    float CONTRAST;
+    float GAMMA;
+    float DIGITAL_CONTRAST;
+    vec3 BLACK_LEVEL_COLOR;
+    float BLACK_LEVEL;
+    float SATURATION;
+    float COLOR_TEMPERATURE_KELVIN;
+    float COLOR_TEMPERATURE_LUMA_PRESERVE;
+    float RED_GAIN;
+    float GREEN_GAIN;
+    float BLUE_GAIN;
+} _548;
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+in vec2 v_texCoord;
+layout(location = 0) out vec4 FragColor;
+
+vec3 plant(vec3 tar, float r)
+{
+    float t = max(max(tar.x, tar.y), tar.z) + 9.9999997473787516355514526367188e-06;
+    return (tar * r) / vec3(t);
+}
+
+vec3 sigmoid_contrast(vec3 color, float amount)
+{
+    float x = max(max(color.x, color.y), color.z);
+    float c = max(mix(x, smoothstep(0.0, 1.0, x), amount), 0.0);
+    vec3 param = color;
+    float param_1 = c;
+    return plant(param, param_1);
+}
+
+float luminance(vec3 x)
+{
+    return dot(x, vec3(0.21265600621700286865234375, 0.715157985687255859375, 0.072186000645160675048828125));
+}
+
+vec3 saturation(vec3 color, float s)
+{
+    vec3 param = color;
+    return clamp(mix(vec3(luminance(param)), color, vec3(s + 1.0)), vec3(0.0), vec3(1.0));
+}
+
+vec3 rgb_to_hcv(vec3 color)
+{
+    vec4 _143;
+    if (color.y < color.z)
+    {
+        _143 = vec4(color.zy, -1.0, 0.666666686534881591796875);
+    }
+    else
+    {
+        _143 = vec4(color.yz, 0.0, -0.3333333432674407958984375);
+    }
+    vec4 p = _143;
+    vec4 _168;
+    if (color.x < p.x)
+    {
+        _168 = vec4(p.xyw, color.x);
+    }
+    else
+    {
+        _168 = vec4(color.x, p.yzx);
+    }
+    vec4 q1 = _168;
+    float c = q1.x - min(q1.w, q1.y);
+    float h = abs(((q1.w - q1.y) / ((6.0 * c) + 9.9999999747524270787835121154785e-07)) + q1.z);
+    return vec3(h, c, q1.x);
+}
+
+vec3 rgb_to_hsl(inout vec3 color)
+{
+    color = max(color, vec3(9.9999999747524270787835121154785e-07));
+    vec3 param = color;
+    vec3 hcv = rgb_to_hcv(param);
+    float l = hcv.z - (hcv.y * 0.5);
+    float s = hcv.y / ((1.0 - abs((l * 2.0) - 1.0)) + 9.9999999747524270787835121154785e-07);
+    return vec3(hcv.x, s, l);
+}
+
+vec3 kelvin_to_rgb(float k)
+{
+    float kelvin = clamp(k, 1000.0, 40000.0) / 100.0;
+    vec3 ret;
+    if (kelvin <= 66.0)
+    {
+        ret.x = 1.0;
+        ret.y = clamp((0.390081584453582763671875 * log(kelvin)) - 0.6318414211273193359375, 0.0, 1.0);
+    }
+    else
+    {
+        float t = max(kelvin - 60.0, 0.0);
+        ret.x = clamp(1.29293620586395263671875 * pow(t, -0.133204758167266845703125), 0.0, 1.0);
+        ret.y = clamp(1.129890918731689453125 * pow(t, -0.075514845550060272216796875), 0.0, 1.0);
+    }
+    if (kelvin >= 66.0)
+    {
+        ret.z = 1.0;
+    }
+    else
+    {
+        if (kelvin < 19.0)
+        {
+            ret.z = 0.0;
+        }
+        else
+        {
+            ret.z = clamp((0.54320681095123291015625 * log(kelvin - 10.0)) - 1.19625413417816162109375, 0.0, 1.0);
+        }
+    }
+    return ret;
+}
+
+vec3 hue_to_rgb(float hue)
+{
+    return clamp(vec3(abs((hue * 6.0) - 3.0) - 1.0, 2.0 - abs((hue * 6.0) - 2.0), 2.0 - abs((hue * 6.0) - 4.0)), vec3(0.0), vec3(1.0));
+}
+
+vec3 hsl_to_rgb(vec3 hsl)
+{
+    float param = hsl.x;
+    vec3 color = hue_to_rgb(param);
+    float c = (1.0 - abs((2.0 * hsl.z) - 1.0)) * hsl.y;
+    return ((color - vec3(0.5)) * c) + vec3(hsl.z);
+}
+
+vec3 color_temperature(inout vec3 color, float kelvin, float luma_preserve)
+{
+    vec3 param = color;
+    vec3 _375 = rgb_to_hsl(param);
+    float orig_luma = _375.z;
+    float param_1 = kelvin;
+    color *= kelvin_to_rgb(param_1);
+    vec3 param_2 = color;
+    vec3 _385 = rgb_to_hsl(param_2);
+    vec3 param_3 = vec3(_385.xy, orig_luma);
+    vec3 color2 = hsl_to_rgb(param_3);
+    return mix(color, color2, vec3(luma_preserve));
+}
+
+float eotf_1886a(inout float color, float bl, float brightness, float contrast)
+{
+    float b = pow(bl, 0.4166666567325592041015625);
+    float a = 6.81292057037353515625 - b;
+    b = ((brightness - 50.0) / 250.0) + (b / a);
+    float _419;
+    if (contrast != 50.0)
+    {
+        _419 = pow(2.0, (contrast - 50.0) / 50.0);
+    }
+    else
+    {
+        _419 = 1.0;
+    }
+    a = _419;
+    float Lw = 1.0 * a;
+    float Lb = min(b * a, 0.3499999940395355224609375);
+    float k = Lw / pow(1.0 + Lb, 2.599999904632568359375);
+    float sl = k * pow(0.3499999940395355224609375 + Lb, -0.4000000059604644775390625);
+    float _453;
+    if (color >= 0.3499999940395355224609375)
+    {
+        _453 = k * pow(color + Lb, 2.599999904632568359375);
+    }
+    else
+    {
+        _453 = sl * pow(color + Lb, 3.0);
+    }
+    color = _453;
+    float bc = 0.00446395017206668853759765625 * pow(bl, 1.234859943389892578125);
+    color = min(max(color - bc, 0.0) * (1.0 / (1.0 - bc)), 1.0);
+    color = pow(color, 1.0 - (0.00843282975256443023681640625 * pow(bl, 1.22743999958038330078125)));
+    return color;
+}
+
+vec3 eotf_1886a(inout vec3 color, float black_level, float brightness, float contrast)
+{
+    float param = color.x;
+    float param_1 = black_level;
+    float param_2 = brightness;
+    float param_3 = contrast;
+    float _505 = eotf_1886a(param, param_1, param_2, param_3);
+    color.x = _505;
+    float param_4 = color.y;
+    float param_5 = black_level;
+    float param_6 = brightness;
+    float param_7 = contrast;
+    float _516 = eotf_1886a(param_4, param_5, param_6, param_7);
+    color.y = _516;
+    float param_8 = color.z;
+    float param_9 = black_level;
+    float param_10 = brightness;
+    float param_11 = contrast;
+    float _527 = eotf_1886a(param_8, param_9, param_10, param_11);
+    color.z = _527;
+    return color;
+}
+
+void main()
+{
+    vec3 color = texture(INPUT_TEXTURE_0, v_texCoord).xyz;
+    vec3 orig_color = color;
+    vec3 param = color;
+    float param_1 = _548.DIGITAL_CONTRAST;
+    color = sigmoid_contrast(param, param_1);
+    color = max(color, _548.BLACK_LEVEL_COLOR * _548.BLACK_LEVEL);
+    vec3 param_2 = color;
+    float param_3 = _548.SATURATION;
+    color = saturation(param_2, param_3);
+    vec3 param_4 = color;
+    float param_5 = _548.COLOR_TEMPERATURE_KELVIN;
+    float param_6 = _548.COLOR_TEMPERATURE_LUMA_PRESERVE;
+    vec3 _584 = color_temperature(param_4, param_5, param_6);
+    color = _584;
+    if (_548.ENABLE_ADJUSTMENTS == 0)
+    {
+        color = orig_color;
+    }
+    float out_gamma = 0.0;
+    mat3 XYZ_to_linear_RGB = mat3(vec3(0.0), vec3(0.0), vec3(0.0));
+    if (_548.COLOR_SPACE == 1)
+    {
+        out_gamma = 2.599999904632568359375;
+        XYZ_to_linear_RGB = mat3(vec3(2.7253940105438232421875, -0.795167982578277587890625, 0.0412419997155666351318359375), vec3(-1.018002986907958984375, 1.68973195552825927734375, -0.087638996541500091552734375), vec3(-0.4401629865169525146484375, 0.022647000849246978759765625, 1.1009290218353271484375));
+    }
+    else
+    {
+        if (_548.COLOR_SPACE == 2)
+        {
+            out_gamma = 2.599999904632568359375;
+            XYZ_to_linear_RGB = mat3(vec3(2.49349689483642578125, -0.8294889926910400390625, 0.0358459986746311187744140625), vec3(-0.931384027004241943359375, 1.76266396045684814453125, -0.076172001659870147705078125), vec3(-0.4027110040187835693359375, 0.02362499944865703582763671875, 0.95688498020172119140625));
+        }
+        else
+        {
+            if (_548.COLOR_SPACE == 3)
+            {
+                out_gamma = 2.2000000476837158203125;
+                XYZ_to_linear_RGB = mat3(vec3(2.49349689483642578125, -0.8294889926910400390625, 0.0358459986746311187744140625), vec3(-0.931384027004241943359375, 1.76266396045684814453125, -0.076172001659870147705078125), vec3(-0.4027110040187835693359375, 0.02362499944865703582763671875, 0.95688498020172119140625));
+            }
+            else
+            {
+                if (_548.COLOR_SPACE == 4)
+                {
+                    out_gamma = 2.2000000476837158203125;
+                    XYZ_to_linear_RGB = mat3(vec3(2.7917230129241943359375, -0.89476597309112548828125, 0.0416780002415180206298828125), vec3(-1.17316496372222900390625, 1.81558597087860107421875, -0.13088600337505340576171875), vec3(-0.4409730136394500732421875, 0.0320000015199184417724609375, 1.0020339488983154296875));
+                }
+                else
+                {
+                    if (_548.COLOR_SPACE == 5)
+                    {
+                        out_gamma = 2.2000000476837158203125;
+                        XYZ_to_linear_RGB = mat3(vec3(2.0415880680084228515625, -0.9692440032958984375, 0.013443999923765659332275390625), vec3(-0.5650069713592529296875, 1.87596797943115234375, -0.11835999786853790283203125), vec3(-0.3447310030460357666015625, 0.0415549986064434051513671875, 1.01517498493194580078125));
+                    }
+                    else
+                    {
+                        if (_548.COLOR_SPACE == 6)
+                        {
+                            out_gamma = 2.400000095367431640625;
+                            XYZ_to_linear_RGB = mat3(vec3(1.71665096282958984375, -0.666683971881866455078125, 0.01764000020921230316162109375), vec3(-0.355670988559722900390625, 1.61648094654083251953125, -0.0427710004150867462158203125), vec3(-0.253365993499755859375, 0.01576899923384189605712890625, 0.94210302829742431640625));
+                        }
+                        else
+                        {
+                            out_gamma = 2.2000000476837158203125;
+                            XYZ_to_linear_RGB = mat3(vec3(3.2409698963165283203125, -0.9692440032958984375, 0.0556299984455108642578125), vec3(-1.53738296031951904296875, 1.87596797943115234375, -0.20397700369358062744140625), vec3(-0.4986110031604766845703125, 0.0415549986064434051513671875, 1.056972026824951171875));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    mat3 sRGB_to_XYZ = mat3(vec3(0.412391006946563720703125, 0.2126390039920806884765625, 0.019331000745296478271484375), vec3(0.3575839996337890625, 0.715169012546539306640625, 0.11919499933719635009765625), vec3(0.18048100173473358154296875, 0.07219199836254119873046875, 0.950532019138336181640625));
+    if (_548.COLOR_PROFILE == 1)
+    {
+        sRGB_to_XYZ = mat3(vec3(0.4305540025234222412109375, 0.222003996372222900390625, 0.02018200047314167022705078125), vec3(0.34154999256134033203125, 0.706655025482177734375, 0.12955300509929656982421875), vec3(0.17835199832916259765625, 0.071341000497341156005859375, 0.939321994781494140625));
+    }
+    else
+    {
+        if (_548.COLOR_PROFILE == 2)
+        {
+            sRGB_to_XYZ = mat3(vec3(0.3966859877109527587890625, 0.21029900014400482177734375, 0.006130999885499477386474609375), vec3(0.3725039958953857421875, 0.71376597881317138671875, 0.1153559982776641845703125), vec3(0.18126599490642547607421875, 0.075935997068881988525390625, 0.9675710201263427734375));
+        }
+        else
+        {
+            if (_548.COLOR_PROFILE == 3)
+            {
+                sRGB_to_XYZ = mat3(vec3(0.393521010875701904296875, 0.21237599849700927734375, 0.01873899996280670166015625), vec3(0.3652580082416534423828125, 0.701059997081756591796875, 0.111933998763561248779296875), vec3(0.1916770040988922119140625, 0.086563996970653533935546875, 0.958384990692138671875));
+            }
+            else
+            {
+                if (_548.COLOR_PROFILE == 4)
+                {
+                    sRGB_to_XYZ = mat3(vec3(0.392257988452911376953125, 0.20940999686717987060546875, 0.016061000525951385498046875), vec3(0.3511349856853485107421875, 0.72567999362945556640625, 0.093635998666286468505859375), vec3(0.1666029989719390869140625, 0.064910002052783966064453125, 0.850323975086212158203125));
+                }
+                else
+                {
+                    if (_548.COLOR_PROFILE == 5)
+                    {
+                        sRGB_to_XYZ = mat3(vec3(0.37792301177978515625, 0.19567899405956268310546875, 0.01051400043070316314697265625), vec3(0.31736600399017333984375, 0.72231900691986083984375, 0.097825996577739715576171875), vec3(0.20773799717426300048828125, 0.08200199902057647705078125, 1.07695996761322021484375));
+                    }
+                    else
+                    {
+                        sRGB_to_XYZ = mat3(vec3(0.412391006946563720703125, 0.2126390039920806884765625, 0.019331000745296478271484375), vec3(0.3575839996337890625, 0.715169012546539306640625, 0.11919499933719635009765625), vec3(0.18048100173473358154296875, 0.07219199836254119873046875, 0.950532019138336181640625));
+                    }
+                }
+            }
+        }
+    }
+    if (_548.ENABLE_ADJUSTMENTS == 0)
+    {
+        sRGB_to_XYZ = mat3(vec3(0.412391006946563720703125, 0.2126390039920806884765625, 0.019331000745296478271484375), vec3(0.3575839996337890625, 0.715169012546539306640625, 0.11919499933719635009765625), vec3(0.18048100173473358154296875, 0.07219199836254119873046875, 0.950532019138336181640625));
+    }
+    color = pow(color, vec3(2.2000000476837158203125));
+    color = sRGB_to_XYZ * color;
+    color = XYZ_to_linear_RGB * color;
+    orig_color = color;
+    color *= vec3(_548.RED_GAIN * _548.RED_GAIN, _548.GREEN_GAIN * _548.GREEN_GAIN, _548.BLUE_GAIN * _548.BLUE_GAIN);
+    if (_548.ENABLE_ADJUSTMENTS == 0)
+    {
+        color = orig_color;
+    }
+    color = pow(color, vec3(0.4545454680919647216796875));
+    orig_color = color;
+    vec3 param_7 = color;
+    float param_8 = 0.0381640456616878509521484375;
+    float param_9 = _548.BRIGHTNESS;
+    float param_10 = _548.CONTRAST;
+    vec3 _883 = eotf_1886a(param_7, param_8, param_9, param_10);
+    color = _883;
+    color = pow(color, vec3(1.0 / (out_gamma + _548.GAMMA)));
+    if (_548.ENABLE_ADJUSTMENTS == 0)
+    {
+        color = orig_color;
+    }
+    color = clamp(color, vec3(0.0), vec3(1.0));
+    FragColor = vec4(color, 1.0);
+}
+

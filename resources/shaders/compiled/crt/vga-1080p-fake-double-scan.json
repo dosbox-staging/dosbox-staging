@@ -1,0 +1,96 @@
+{
+  "uniform_block": {
+    "name": "Params",
+    "size_bytes": 48,
+    "uniforms": [
+      {
+        "name": "INPUT_SIZE_0",
+        "type": "vec2",
+        "offset_bytes": 0,
+        "size_bytes": 8
+      },
+      {
+        "name": "OUTPUT_SIZE",
+        "type": "vec2",
+        "offset_bytes": 8,
+        "size_bytes": 8
+      },
+      {
+        "name": "PHOSPHOR_LAYOUT",
+        "type": "float",
+        "offset_bytes": 16,
+        "size_bytes": 4
+      },
+      {
+        "name": "SCANLINE_STRENGTH_MIN",
+        "type": "float",
+        "offset_bytes": 20,
+        "size_bytes": 4
+      },
+      {
+        "name": "SCANLINE_STRENGTH_MAX",
+        "type": "float",
+        "offset_bytes": 24,
+        "size_bytes": 4
+      },
+      {
+        "name": "COLOR_BOOST_EVEN",
+        "type": "float",
+        "offset_bytes": 28,
+        "size_bytes": 4
+      },
+      {
+        "name": "COLOR_BOOST_ODD",
+        "type": "float",
+        "offset_bytes": 32,
+        "size_bytes": 4
+      },
+      {
+        "name": "MASK_STRENGTH",
+        "type": "float",
+        "offset_bytes": 36,
+        "size_bytes": 4
+      },
+      {
+        "name": "GAMMA_INPUT",
+        "type": "float",
+        "offset_bytes": 40,
+        "size_bytes": 4
+      },
+      {
+        "name": "GAMMA_OUTPUT",
+        "type": "float",
+        "offset_bytes": 44,
+        "size_bytes": 4
+      }
+    ]
+  },
+  "vertex": {
+    "samplers": [],
+    "uses_uniform_block": true
+  },
+  "fragment": {
+    "samplers": [
+      "INPUT_TEXTURE_0"
+    ],
+    "uses_uniform_block": true
+  },
+  "entry_points": {
+    "spirv": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "msl": {
+      "vertex": "main0",
+      "fragment": "main0"
+    },
+    "dxil": {
+      "vertex": "main",
+      "fragment": "main"
+    },
+    "glsl330": {
+      "vertex": "main",
+      "fragment": "main"
+    }
+  }
+}

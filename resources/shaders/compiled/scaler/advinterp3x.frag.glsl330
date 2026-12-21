@@ -1,0 +1,157 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+} _36;
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+in vec2 v_texCoord;
+layout(location = 0) out vec4 FragColor;
+
+vec3 getadvinterp3xtexel(inout vec2 coord)
+{
+    vec2 base = floor(coord / vec2(3.0)) + vec2(0.5);
+    vec3 c0 = texture(INPUT_TEXTURE_0, (base - vec2(1.0)) / _36.INPUT_SIZE_0).xyz;
+    vec3 c1 = texture(INPUT_TEXTURE_0, (base - vec2(0.0, 1.0)) / _36.INPUT_SIZE_0).xyz;
+    vec3 c2 = texture(INPUT_TEXTURE_0, (base - vec2(-1.0, 1.0)) / _36.INPUT_SIZE_0).xyz;
+    vec3 c3 = texture(INPUT_TEXTURE_0, (base - vec2(1.0, 0.0)) / _36.INPUT_SIZE_0).xyz;
+    vec3 c4 = texture(INPUT_TEXTURE_0, base / _36.INPUT_SIZE_0).xyz;
+    vec3 c5 = texture(INPUT_TEXTURE_0, (base + vec2(1.0, 0.0)) / _36.INPUT_SIZE_0).xyz;
+    vec3 c6 = texture(INPUT_TEXTURE_0, (base + vec2(-1.0, 1.0)) / _36.INPUT_SIZE_0).xyz;
+    vec3 c7 = texture(INPUT_TEXTURE_0, (base + vec2(0.0, 1.0)) / _36.INPUT_SIZE_0).xyz;
+    vec3 c8 = texture(INPUT_TEXTURE_0, (base + vec2(1.0)) / _36.INPUT_SIZE_0).xyz;
+    bool outer = any(notEqual(c1, c7)) && any(notEqual(c3, c5));
+    vec3 l00 = mix(c3, c4, vec3((outer && all(equal(c3, c1))) ? 0.375 : 1.0));
+    bool _174;
+    if (outer)
+    {
+        bool _160 = all(equal(c3, c1)) && any(notEqual(c4, c2));
+        bool _173;
+        if (!_160)
+        {
+            _173 = all(equal(c5, c1)) && any(notEqual(c4, c0));
+        }
+        else
+        {
+            _173 = _160;
+        }
+        _174 = _173;
+    }
+    else
+    {
+        _174 = outer;
+    }
+    bvec3 _177 = bvec3(_174);
+    vec3 l01 = vec3(_177.x ? c1.x : c4.x, _177.y ? c1.y : c4.y, _177.z ? c1.z : c4.z);
+    vec3 l02 = mix(c5, c4, vec3((outer && all(equal(c5, c1))) ? 0.375 : 1.0));
+    bool _217;
+    if (outer)
+    {
+        bool _203 = all(equal(c3, c1)) && any(notEqual(c4, c6));
+        bool _216;
+        if (!_203)
+        {
+            _216 = all(equal(c3, c7)) && any(notEqual(c4, c0));
+        }
+        else
+        {
+            _216 = _203;
+        }
+        _217 = _216;
+    }
+    else
+    {
+        _217 = outer;
+    }
+    bvec3 _220 = bvec3(_217);
+    vec3 l10 = vec3(_220.x ? c3.x : c4.x, _220.y ? c3.y : c4.y, _220.z ? c3.z : c4.z);
+    vec3 l11 = c4;
+    bool _250;
+    if (outer)
+    {
+        bool _236 = all(equal(c5, c1)) && any(notEqual(c4, c8));
+        bool _249;
+        if (!_236)
+        {
+            _249 = all(equal(c5, c7)) && any(notEqual(c4, c2));
+        }
+        else
+        {
+            _249 = _236;
+        }
+        _250 = _249;
+    }
+    else
+    {
+        _250 = outer;
+    }
+    bvec3 _253 = bvec3(_250);
+    vec3 l12 = vec3(_253.x ? c5.x : c4.x, _253.y ? c5.y : c4.y, _253.z ? c5.z : c4.z);
+    vec3 l20 = mix(c3, c4, vec3((outer && all(equal(c3, c7))) ? 0.375 : 1.0));
+    bool _293;
+    if (outer)
+    {
+        bool _279 = all(equal(c3, c7)) && any(notEqual(c4, c8));
+        bool _292;
+        if (!_279)
+        {
+            _292 = all(equal(c5, c7)) && any(notEqual(c4, c6));
+        }
+        else
+        {
+            _292 = _279;
+        }
+        _293 = _292;
+    }
+    else
+    {
+        _293 = outer;
+    }
+    bvec3 _296 = bvec3(_293);
+    vec3 l21 = vec3(_296.x ? c7.x : c4.x, _296.y ? c7.y : c4.y, _296.z ? c7.z : c4.z);
+    vec3 l22 = mix(c5, c4, vec3((outer && all(equal(c5, c7))) ? 0.375 : 1.0));
+    coord = mod(coord, vec2(3.0));
+    bvec2 l = lessThan(coord, vec2(1.0));
+    bvec2 h = greaterThanEqual(coord, vec2(2.0));
+    if (h.x)
+    {
+        l01 = l02;
+        l11 = l12;
+        l21 = l22;
+    }
+    if (h.y)
+    {
+        l10 = l20;
+        l11 = l21;
+    }
+    if (l.x)
+    {
+        l01 = l00;
+        l11 = l10;
+    }
+    bvec3 _349 = bvec3(l.y);
+    return vec3(_349.x ? l01.x : l11.x, _349.y ? l01.y : l11.y, _349.z ? l01.z : l11.z);
+}
+
+void main()
+{
+    vec2 coord = v_texCoord;
+    coord -= vec2(0.5);
+    vec2 param = coord;
+    vec3 _363 = getadvinterp3xtexel(param);
+    vec3 c0 = _363;
+    vec2 param_1 = coord + vec2(1.0, 0.0);
+    vec3 _368 = getadvinterp3xtexel(param_1);
+    vec3 c1 = _368;
+    vec2 param_2 = coord + vec2(0.0, 1.0);
+    vec3 _373 = getadvinterp3xtexel(param_2);
+    vec3 c2 = _373;
+    vec2 param_3 = coord + vec2(1.0);
+    vec3 _378 = getadvinterp3xtexel(param_3);
+    vec3 c3 = _378;
+    coord = fract(max(coord, vec2(0.0)));
+    FragColor = vec4(mix(mix(c0, c1, vec3(coord.x)), mix(c2, c3, vec3(coord.x)), vec3(coord.y)), 1.0);
+}
+

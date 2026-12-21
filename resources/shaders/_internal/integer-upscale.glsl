@@ -5,6 +5,7 @@
 
 /*
 
+#pragma dialect     vulkan
 #pragma name        IntegerUpscale
 #pragma output_size Rendered
 

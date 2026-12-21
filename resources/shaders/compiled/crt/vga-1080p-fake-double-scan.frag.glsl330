@@ -1,0 +1,132 @@
+#version 330
+
+layout(std140) uniform Params
+{
+    vec2 INPUT_SIZE_0;
+    vec2 OUTPUT_SIZE;
+    float PHOSPHOR_LAYOUT;
+    float SCANLINE_STRENGTH_MIN;
+    float SCANLINE_STRENGTH_MAX;
+    float COLOR_BOOST_EVEN;
+    float COLOR_BOOST_ODD;
+    float MASK_STRENGTH;
+    float GAMMA_INPUT;
+    float GAMMA_OUTPUT;
+} _121;
+
+uniform sampler2D INPUT_TEXTURE_0;
+
+in vec2 v_texCoord;
+in vec2 prescale;
+layout(location = 0) out vec4 FragColor;
+
+vec4 tex2D_linear(sampler2D tex, vec2 uv)
+{
+    vec2 texCoord = (uv * _121.INPUT_SIZE_0) - vec2(0.5);
+    vec2 s0t0 = floor(texCoord) + vec2(0.5);
+    vec2 s0t1 = s0t0 + vec2(0.0, 1.0);
+    vec2 s1t0 = s0t0 + vec2(1.0, 0.0);
+    vec2 s1t1 = s0t0 + vec2(1.0);
+    vec2 invTexSize = vec2(1.0) / _121.INPUT_SIZE_0;
+    vec4 c_s0t0 = pow(texture(tex, s0t0 * invTexSize), vec4(_121.GAMMA_INPUT));
+    vec4 c_s0t1 = pow(texture(tex, s0t1 * invTexSize), vec4(_121.GAMMA_INPUT));
+    vec4 c_s1t0 = pow(texture(tex, s1t0 * invTexSize), vec4(_121.GAMMA_INPUT));
+    vec4 c_s1t1 = pow(texture(tex, s1t1 * invTexSize), vec4(_121.GAMMA_INPUT));
+    vec2 weight = fract(texCoord);
+    vec4 c0 = c_s0t0 + ((c_s1t0 - c_s0t0) * weight.x);
+    vec4 c1 = c_s0t1 + ((c_s1t1 - c_s0t1) * weight.x);
+    return c0 + ((c1 - c0) * weight.y);
+}
+
+vec3 mask_weights(vec2 coord, float mask_intensity, int phosphor_layout)
+{
+    vec3 weights = vec3(1.0);
+    float on = 1.0;
+    float off = 1.0 - mask_intensity;
+    vec3 green = vec3(off, on, off);
+    vec3 magenta = vec3(on, off, on);
+    vec3 aperture_weights = mix(magenta, green, vec3(floor(mod(coord.x, 2.0))));
+    if (phosphor_layout == 0)
+    {
+        return weights;
+    }
+    else
+    {
+        if (phosphor_layout == 1)
+        {
+            weights = aperture_weights;
+            return weights;
+        }
+        else
+        {
+            if (phosphor_layout == 2)
+            {
+                vec3 inverse_aperture = mix(green, magenta, vec3(floor(mod(coord.x, 2.0))));
+                weights = mix(aperture_weights, inverse_aperture, vec3(floor(mod(coord.y, 2.0))));
+                return weights;
+            }
+            else
+            {
+                return weights;
+            }
+        }
+    }
+}
+
+vec4 add_vga_overlay(inout vec4 color, float scanlineStrengthMin, float scanlineStrengthMax, float color_boost_even, float color_boost_odd, float mask_strength)
+{
+    vec2 mask_coords = (v_texCoord / _121.INPUT_SIZE_0) * _121.OUTPUT_SIZE;
+    vec3 lum_factors = vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875);
+    float luminance = dot(lum_factors, color.xyz);
+    float even_odd = floor(mod(mask_coords.y, 2.0));
+    float dim_factor = mix(1.0 - scanlineStrengthMax, 1.0 - scanlineStrengthMin, luminance);
+    float scanline_dim = clamp(even_odd + dim_factor, 0.0, 1.0);
+    vec4 _159 = color;
+    vec3 _161 = _159.xyz * vec3(scanline_dim);
+    color.x = _161.x;
+    color.y = _161.y;
+    color.z = _161.z;
+    vec4 _176 = color;
+    vec3 _178 = _176.xyz * mix(vec3(color_boost_even), vec3(color_boost_odd), vec3(even_odd));
+    color.x = _178.x;
+    color.y = _178.y;
+    color.z = _178.z;
+    float saturation = mix(1.2000000476837158203125, 1.0299999713897705078125, even_odd);
+    float l = length(color);
+    color.x = pow(color.x + 1.0000000116860974230803549289703e-07, saturation);
+    color.y = pow(color.y + 1.0000000116860974230803549289703e-07, saturation);
+    color.z = pow(color.z + 1.0000000116860974230803549289703e-07, saturation);
+    color = normalize(color) * l;
+    vec2 param = mask_coords;
+    float param_1 = mask_strength;
+    int param_2 = int(_121.PHOSPHOR_LAYOUT);
+    vec4 _226 = color;
+    vec3 _228 = _226.xyz * mask_weights(param, param_1, param_2);
+    color.x = _228.x;
+    color.y = _228.y;
+    color.z = _228.z;
+    return color;
+}
+
+void main()
+{
+    vec2 texel_floored = floor(v_texCoord);
+    vec2 s = fract(v_texCoord);
+    vec2 region_range = vec2(0.5) - (vec2(0.5) / prescale);
+    vec2 center_dist = s - vec2(0.5);
+    vec2 f = ((center_dist - clamp(center_dist, -region_range, region_range)) * prescale) + vec2(0.5);
+    vec2 mod_texel = min(texel_floored + f, _121.INPUT_SIZE_0 - vec2(0.5));
+    vec2 param = mod_texel / _121.INPUT_SIZE_0;
+    vec4 color = tex2D_linear(INPUT_TEXTURE_0, param);
+    vec4 param_1 = color;
+    float param_2 = _121.SCANLINE_STRENGTH_MIN;
+    float param_3 = _121.SCANLINE_STRENGTH_MAX;
+    float param_4 = _121.COLOR_BOOST_EVEN;
+    float param_5 = _121.COLOR_BOOST_ODD;
+    float param_6 = _121.MASK_STRENGTH;
+    vec4 _402 = add_vga_overlay(param_1, param_2, param_3, param_4, param_5, param_6);
+    color = _402;
+    color = pow(color, vec4(1.0 / _121.GAMMA_OUTPUT));
+    FragColor = clamp(color, vec4(0.0), vec4(1.0));
+}
+
