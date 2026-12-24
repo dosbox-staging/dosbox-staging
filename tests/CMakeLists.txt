@@ -2,6 +2,7 @@
 find_package(GTest REQUIRED)
 
 add_executable(dosbox_tests
+    # stubs.cpp
     ansi_code_markup_tests.cpp
     autotype_tests.cpp
     batch_file_tests.cpp
@@ -11,6 +12,7 @@ add_executable(dosbox_tests
     clap_plugin_tests.cpp
     cmd_move_tests.cpp
     config_tests.cpp
+    deinterlacer_tests.cpp
     dos_files_tests.cpp
     dos_memory_struct_tests.cpp
     dosbox_pause_fsm_tests.cpp
@@ -21,12 +23,15 @@ add_executable(dosbox_tests
     fraction_tests.cpp
     fs_utils_tests.cpp
     i8042_wide_read_tests.cpp
+    image_compare.cpp
+    image_compare.h
     image_decoder_tests.cpp
     int10_modes_tests.cpp
     math_utils_tests.cpp
     messages_adjust_tests.cpp
     mixer_tests.cpp
     mount_tests.cpp
+    multi_prefix_tests.cpp
     port_containers_tests.cpp
     program_mixer_tests.cpp
     rect_tests.cpp
@@ -37,11 +42,9 @@ add_executable(dosbox_tests
     shell_cmds_tests.cpp
     shell_redirection_tests.cpp
     string_utils_tests.cpp
-    # stubs.cpp
     support_tests.cpp
     unicode_tests.cpp
     window_geometry_tests.cpp
-    multi_prefix_tests.cpp
 )
 
 # Disable some warnings for deliberately flawed test cases
@@ -64,6 +67,7 @@ target_link_libraries(dosbox_tests PRIVATE
     clap
     GTest::gmock_main
     dosboxcommon
+    PNG::PNG
     SDL3::Headers
 )
 
