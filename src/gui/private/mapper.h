@@ -10,6 +10,6 @@
 // diagonal reaches full deflection on both axes. Each axis is clamped to the
 // int16_t range of SDL's axis values, so the direction only stays the same
 // for positions within the circle.
-std::pair<int, int> CircleToSquare(int x, int y);
+std::pair<int, int> circle_to_square(int x, int y);
 
 #endif // DOSBOX_GUI_PRIVATE_MAPPER_H

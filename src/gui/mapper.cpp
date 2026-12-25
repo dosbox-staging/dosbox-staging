@@ -617,7 +617,7 @@ private:
 
 bool autofire = false;
 
-std::pair<int, int> CircleToSquare(const int x, const int y)
+std::pair<int, int> circle_to_square(const int x, const int y)
 {
 	const auto max_abs = std::max(std::abs(x), std::abs(y));
 	if (max_abs == 0) {
@@ -874,7 +874,7 @@ public:
 			for (const auto& [x, y] : stick_axes) {
 				std::tie(triggered_axis_pos[x],
 				         triggered_axis_pos[y]) =
-				        CircleToSquare(axis_pos[x], axis_pos[y]);
+				        circle_to_square(axis_pos[x], axis_pos[y]);
 			}
 		}
 
