@@ -52,7 +52,7 @@ public:
 	void setSize(size_t n)
 	{
 		assert(n <= SERIAL_MAX_FIFO_SIZE);
-		data.resize(n);
+		data.assign(n, 0);
 		size = n;
 		maxsize = n;
 		pos = used = 0;
