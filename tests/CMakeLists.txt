@@ -37,7 +37,6 @@ add_executable(dosbox_tests
     shell_cmds_tests.cpp
     shell_redirection_tests.cpp
     string_utils_tests.cpp
-    # stubs.cpp
     support_tests.cpp
     unicode_tests.cpp
     window_geometry_tests.cpp
