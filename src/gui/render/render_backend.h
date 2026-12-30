@@ -88,12 +88,15 @@ public:
 	// Called once per present when the source frame has changed since the
 	// last upload.
 	//
-	virtual void UploadFrame(const uint32_t* pixels, const int width_px,
+	// Returns false if the frame could not be uploaded.
+	//
+	virtual bool UploadFrame(const uint32_t* pixels, const int width_px,
 	                         const int height_px, const int pitch_bytes,
 	                         const bool double_width, const bool double_height,
 	                         const VideoMode& video_mode) = 0;
 
-	// Presents the last uploaded frame.
+	// Presents the last uploaded frame. Must only be called after a
+	// successful `UploadFrame()` call.
 	virtual void PresentFrame() = 0;
 
 	// Enables or disables vsync.

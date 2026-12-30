@@ -235,7 +235,7 @@ void SdlRenderer::MaybeRecreateTexture(const int width_px, const int height_px)
 	}
 }
 
-void SdlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
+bool SdlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
                               const int height_px, const int pitch_bytes,
                               const bool double_width, const bool double_height,
                               [[maybe_unused]] const VideoMode& video_mode)
@@ -249,7 +249,7 @@ void SdlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
 	MaybeRecreateTexture(width_px * x_scale, height_px * y_scale);
 
 	if (!texture) {
-		return;
+		return false;
 	}
 
 	void* dst           = nullptr;
@@ -259,7 +259,7 @@ void SdlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
 	// locking, but every upload writes the complete frame
 	if (!SDL_LockTexture(texture, nullptr, &dst, &dst_pitch_bytes)) {
 		LOG_ERR("SDL: Error locking texture: %s", SDL_GetError());
-		return;
+		return false;
 	}
 
 	const auto src_pitch_px = pitch_bytes / static_cast<int>(sizeof(uint32_t));
@@ -275,6 +275,7 @@ void SdlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
 	}
 
 	SDL_UnlockTexture(texture);
+	return true;
 }
 
 SdlRenderer::SetShaderResult SdlRenderer::SetShader(

@@ -56,7 +56,7 @@ public:
 	std::string GetCurrentSymbolicShaderDescriptor() override;
 	ShaderDescriptor GetCurrentShaderDescriptor() override;
 
-	void UploadFrame(const uint32_t* pixels, const int width_px,
+	bool UploadFrame(const uint32_t* pixels, const int width_px,
 	                 const int height_px, const int pitch_bytes,
 	                 const bool double_width, const bool double_height,
 	                 const VideoMode& video_mode) override;

@@ -197,13 +197,10 @@ static void latch_last_complete_source()
 	render.last_complete_source.populated = true;
 }
 
-void RENDER_MaybeUploadFrame()
+bool RENDER_MaybeUploadFrame()
 {
 	if (!render.active) {
-		return;
-	}
-	if (!render.frame_dirty.IsUploadPending()) {
-		return;
+		return false;
 	}
 
 	const auto& latch = render.last_complete_source;
@@ -211,12 +208,17 @@ void RENDER_MaybeUploadFrame()
 	// After a geometry change the latched bytes still describe the
 	// previous video mode; wait for the first freshly latched frame.
 	if (!latch.valid) {
-		return;
+		return false;
+	}
+	if (!render.frame_dirty.IsUploadPending()) {
+		return true;
 	}
 
-	const auto width      = latch.src.width;
-	const auto height     = latch.src.height;
-	const auto num_pixels = width * height;
+	const auto width_px   = latch.src.width;
+	const auto height_px  = latch.src.height;
+	const auto num_pixels = width_px * height_px;
+
+	const auto pitch_bytes = width_px * static_cast<int>(sizeof(uint32_t));
 
 	// The latch rows are tightly packed, so the whole frame can be
 	// expanded in one go
@@ -280,7 +282,7 @@ void RENDER_MaybeUploadFrame()
 		image.params              = latch.src;
 		image.params.pixel_format = PixelFormat::BGRX32_ByteArray;
 
-		image.pitch = width * static_cast<int>(sizeof(uint32_t));
+		image.pitch = pitch_bytes;
 
 		image.image_data = reinterpret_cast<uint8_t*>(dst);
 
@@ -288,15 +290,18 @@ void RENDER_MaybeUploadFrame()
 		                                        render.deinterlacing_strength);
 	}
 
-	GFX_UploadFrame(dst,
-	                width,
-	                height,
-	                width * static_cast<int>(sizeof(uint32_t)),
-	                latch.src.double_width,
-	                latch.src.double_height,
-	                latch.src.video_mode);
+	if (!GFX_UploadFrame(dst,
+	                     width_px,
+	                     height_px,
+	                     pitch_bytes,
+	                     latch.src.double_width,
+	                     latch.src.double_height,
+	                     latch.src.video_mode)) {
+		return false;
+	}
 
 	render.frame_dirty.MarkUploaded();
+	return true;
 }
 
 void RENDER_EndUpdate(const bool abort)
@@ -318,7 +323,16 @@ void RENDER_EndUpdate(const bool abort)
 	// `FrameDirtyTracker`): its lines are already in the source cache, so
 	// they'd otherwise never be latched and displayed.
 	//
-	if (!abort && render.frame_dirty.IsDirty()) {
+	// A rendered capture still in progress here means its frame couldn't be
+	// presented yet. Hold on to that frame until the capture completes so
+	// all images of a grouped capture show the same frame; the dirty flag
+	// stays set, so the newer content is latched afterwards. An invalid
+	// latch must always be replaced, otherwise we'd never present again.
+	//
+	const auto hold_latch = render.last_complete_source.valid &&
+	                        CAPTURE_IsCapturingPostRenderImage();
+
+	if (!abort && !hold_latch && render.frame_dirty.IsDirty()) {
 		latch_last_complete_source();
 		render.frame_dirty.MarkLatched();
 	}

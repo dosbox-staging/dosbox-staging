@@ -95,8 +95,9 @@ void GFX_Stop();
 
 // Upload one complete source-dimension BGRX32 frame to the render backend
 // (see `RenderBackend::UploadFrame()`). Called from the present path when
-// the latched source frame is newer than the backend's copy.
-void GFX_UploadFrame(const uint32_t* pixels, const int width_px, const int height_px,
+// the latched source frame is newer than the backend's copy. Returns false if
+// the frame could not be uploaded.
+bool GFX_UploadFrame(const uint32_t* pixels, const int width_px, const int height_px,
                      const int pitch_bytes, const bool double_width,
                      const bool double_height, const VideoMode& video_mode);
 

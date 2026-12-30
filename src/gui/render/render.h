@@ -315,7 +315,12 @@ void RENDER_EndUpdate(bool abort);
 // backend. Called from the present path; the expansion and upload only run
 // when the backend doesn't have the last latched frame yet (see
 // `FrameDirtyTracker`).
-void RENDER_MaybeUploadFrame();
+//
+// Returns true if the backend holds the latest latched frame and is ready to
+// present it. Returns false if there is no valid frame yet (e.g., right after
+// startup or a video mode change), or if the upload has failed; failed uploads
+// are retried on the next call.
+bool RENDER_MaybeUploadFrame();
 
 // Returns the last completed source frame as a non-owning `RenderedImage`.
 // Never returns a torn mid-scanout view, unlike reading the live

@@ -333,12 +333,17 @@ void OpenGlRenderer::NotifyRenderSizeChanged([[maybe_unused]] const int new_rend
 	// dimensions from within `UploadFrame()`.
 }
 
-void OpenGlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
+bool OpenGlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
                                  const int height_px, const int pitch_bytes,
                                  const bool double_width, const bool double_height,
                                  [[maybe_unused]] const VideoMode& video_mode)
 {
 	MaybeUpdateRenderSize(width_px, height_px, double_width, double_height);
+
+	// The texture keeps its previous size if the new one is not supported
+	if (input_texture.width != width_px || input_texture.height != height_px) {
+		return false;
+	}
 
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, input_texture.texture);
@@ -358,6 +363,8 @@ void OpenGlRenderer::UploadFrame(const uint32_t* pixels, const int width_px,
 
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 	glBindTexture(GL_TEXTURE_2D, 0);
+
+	return true;
 }
 
 void OpenGlRenderer::MaybeUpdateRenderSize(const int new_width_px,
