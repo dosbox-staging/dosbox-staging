@@ -1,6 +1,8 @@
 ---
 description: C++ code style rules
-globs: src/**/*.{cpp,h}
+paths:
+  - "src/**"
+  - "tests/**"
 ---
 
 # General principles

@@ -1,6 +1,8 @@
 ---
 description: Rules for verifying and writing mkdocs documentation
-globs: website/**/*.md, website/**/*.yml, website/**/*.html
+paths:
+  - "website/**"
+  - "docs/**"
 ---
 
 # After any docs/website change, run both before presenting results:
