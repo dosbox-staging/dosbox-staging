@@ -690,19 +690,23 @@ ShaderDescriptor OpenGlRenderer::GetCurrentShaderDescriptor()
 	return curr_shader_descriptor;
 }
 
-RenderedImage OpenGlRenderer::ReadPixelsPostShader([[maybe_unused]] const DosBox::Rect output_rect_px)
+RenderedImage OpenGlRenderer::ReadPixelsPostShader(const DosBox::Rect output_rect_px)
 {
-	// The complete shader pipeline output is read back from the
-	// viewport-sized output FBO. Unlike the passed-in rectangle (which
-	// clips to the visible canvas), this captures the full viewport --
-	// including the parts that hang off the screen when "zoomed into"
-	// the DOS content in `relative` viewport mode.
+	// The output FBO only contains the viewport, positioned at the origin,
+	// so convert the window-relative rectangle to FBO coordinates.
+	const auto& vp = curr_viewport_size_px;
+
+	const auto read_rect_px =
+	        output_rect_px.Copy().Translate(-vp.x, -vp.y).Intersect({vp.w, vp.h});
+
+	const auto read_x = iroundf(read_rect_px.x1());
+	const auto read_y = iroundf(read_rect_px.y1());
 
 	// Create new image
 	RenderedImage image = {};
 
-	image.params.width              = iroundf(curr_viewport_size_px.w);
-	image.params.height             = iroundf(curr_viewport_size_px.h);
+	image.params.width              = iroundf(read_rect_px.x2()) - read_x;
+	image.params.height             = iroundf(read_rect_px.y2()) - read_y;
 	image.params.double_width       = false;
 	image.params.double_height      = false;
 	image.params.pixel_aspect_ratio = {1};
@@ -734,8 +738,8 @@ RenderedImage OpenGlRenderer::ReadPixelsPostShader([[maybe_unused]] const DosBox
 	// potentially revert to the default 4-byte alignment
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 
-	glReadPixels(0,
-	             0,
+	glReadPixels(read_x,
+	             read_y,
 	             image.params.width,
 	             image.params.height,
 	             GL_BGR,
