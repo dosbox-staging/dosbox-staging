@@ -15,8 +15,8 @@ CHECK_NARROWING();
 uint32_t Deinterlacer::DetectBackgroundColor(const uint32_t* pixel_data) const
 {
 	assert(pixel_data);
-	assert(image.width > 0);
-	assert(image.height >= 10);
+	assert(input_image.width > 0);
+	assert(input_image.height >= 10);
 
 	auto in_line = pixel_data;
 
@@ -38,7 +38,7 @@ uint32_t Deinterlacer::DetectBackgroundColor(const uint32_t* pixel_data) const
 	// The fastest way is to create a row's worth of data filled with our
 	// background colour candidate, and then memcmp it to the actual rows.
 	std::array<uint32_t, ScalerMaxWidth> bg_color_row = {};
-	for (auto x = 0; x < image.width; ++x) {
+	for (auto x = 0; x < input_image.width; ++x) {
 		bg_color_row[x] = top_left_pixel_color;
 	}
 
@@ -46,8 +46,8 @@ uint32_t Deinterlacer::DetectBackgroundColor(const uint32_t* pixel_data) const
 	auto bg_color_detected = [&] {
 		for (auto y = 0; y < 10; ++y) {
 			if (std::memcmp(bg_color_row.data(),
-			                in_line + (image.pitch_pixels * y),
-			                image.width * sizeof(uint32_t)) != 0) {
+			                in_line + (input_image.pitch_pixels * y),
+			                input_image.width * sizeof(uint32_t)) != 0) {
 
 				return false;
 			}
@@ -76,11 +76,12 @@ void Deinterlacer::ThresholdInput(const uint32_t* src, bit_buffer& dest,
 	auto in_line  = src;
 	auto out_line = dest.data() + BufferOffset + buffer_pitch;
 
-	for (auto y = 0; y < image.height; ++y) {
+	for (auto y = 0; y < input_image.height; ++y) {
 		auto in  = in_line;
 		auto out = out_line;
 
-		for (auto x = 0; x < image.width / PixelsPerBitBufferElement; ++x) {
+		for (auto x = 0; x < input_image.width / PixelsPerBitBufferElement;
+		     ++x) {
 			uint64_t out_buf = 0;
 
 			// Build the 64-bit mask 8 pixels at a time to reduce
@@ -123,7 +124,7 @@ void Deinterlacer::ThresholdInput(const uint32_t* src, bit_buffer& dest,
 			++out;
 		}
 
-		in_line += image.pitch_pixels;
+		in_line += input_image.pitch_pixels;
 		out_line += buffer_pitch;
 	}
 }
@@ -138,11 +139,12 @@ void Deinterlacer::DownshiftAndXor(bit_buffer& src, bit_buffer& dest) const
 	// Start writing from the second line
 	auto out_line = dest.begin() + BufferOffset + buffer_pitch * 2;
 
-	for (auto y = 0; y < (image.height - 1); ++y) {
+	for (auto y = 0; y < (input_image.height - 1); ++y) {
 		auto in  = in_line;
 		auto out = out_line;
 
-		for (auto x = 0; x < image.width / PixelsPerBitBufferElement; ++x) {
+		for (auto x = 0; x < input_image.width / PixelsPerBitBufferElement;
+		     ++x) {
 			*out ^= *in;
 			++in;
 			++out;
@@ -158,7 +160,7 @@ void Deinterlacer::ErodeHorizontal(bit_buffer& src, bit_buffer& dest) const
 	auto in_line  = src.begin() + buffer_pitch;
 	auto out_line = dest.begin() + buffer_pitch;
 
-	for (auto y = 0; y < image.height; ++y) {
+	for (auto y = 0; y < input_image.height; ++y) {
 		auto in  = in_line;
 		auto out = out_line;
 
@@ -177,7 +179,8 @@ void Deinterlacer::ErodeHorizontal(bit_buffer& src, bit_buffer& dest) const
 		uint64_t curr = *in++;
 		uint64_t prev = 0;
 
-		for (auto x = 0; x < image.width / PixelsPerBitBufferElement + 1;
+		for (auto x = 0;
+		     x < input_image.width / PixelsPerBitBufferElement + 1;
 		     ++x) {
 
 			const auto next = *in;
@@ -211,11 +214,12 @@ void Deinterlacer::ErodeVertical(bit_buffer& src, bit_buffer& dest) const
 	auto in_line  = src.begin() + BufferOffset + buffer_pitch;
 	auto out_line = dest.begin() + BufferOffset + buffer_pitch;
 
-	for (auto y = 0; y < image.height; ++y) {
+	for (auto y = 0; y < input_image.height; ++y) {
 		auto in  = in_line;
 		auto out = out_line;
 
-		for (auto x = 0; x < image.width / PixelsPerBitBufferElement; ++x) {
+		for (auto x = 0; x < input_image.width / PixelsPerBitBufferElement;
+		     ++x) {
 			const auto prev = *(in - buffer_pitch);
 			const auto curr = *in;
 			const auto next = *(in + buffer_pitch);
@@ -236,7 +240,7 @@ void Deinterlacer::DilateHorizontal(bit_buffer& src, bit_buffer& dest) const
 	auto in_line  = src.begin() + buffer_pitch;
 	auto out_line = dest.begin() + buffer_pitch;
 
-	for (auto y = 0; y < image.height; ++y) {
+	for (auto y = 0; y < input_image.height; ++y) {
 		auto in  = in_line;
 		auto out = out_line;
 
@@ -255,7 +259,8 @@ void Deinterlacer::DilateHorizontal(bit_buffer& src, bit_buffer& dest) const
 		uint64_t curr = *in++;
 		uint64_t prev = 0;
 
-		for (auto x = 0; x < image.width / PixelsPerBitBufferElement + 1;
+		for (auto x = 0;
+		     x < input_image.width / PixelsPerBitBufferElement + 1;
 		     ++x) {
 
 			const auto next = *in;
@@ -288,11 +293,12 @@ void Deinterlacer::DilateVertical(bit_buffer& src, bit_buffer& dest) const
 	auto in_line  = src.begin() + BufferOffset + buffer_pitch;
 	auto out_line = dest.begin() + BufferOffset + buffer_pitch;
 
-	for (auto y = 0; y < image.height; ++y) {
+	for (auto y = 0; y < input_image.height; ++y) {
 		auto in  = in_line;
 		auto out = out_line;
 
-		for (auto x = 0; x < image.width / PixelsPerBitBufferElement; ++x) {
+		for (auto x = 0; x < input_image.width / PixelsPerBitBufferElement;
+		     ++x) {
 			const auto prev = *(in - buffer_pitch);
 			const auto curr = *in;
 			const auto next = *(in + buffer_pitch);
@@ -306,19 +312,6 @@ void Deinterlacer::DilateVertical(bit_buffer& src, bit_buffer& dest) const
 		in_line += buffer_pitch;
 		out_line += buffer_pitch;
 	}
-}
-
-static inline uint32_t scale_rgb(uint32_t color, const int factor)
-{
-	// Scale RGB component values by factor/256 with rounding
-	auto scale = [&](uint32_t c) {
-		return (c * factor + 128) >> 8; // 0..255
-	};
-
-	const auto r = scale(color & 0xff);
-	const auto g = (scale((color >> 8) & 0xff) << 8);
-	const auto b = (scale((color >> 16) & 0xff) << 16);
-	return r | g | b;
 }
 
 void apply_masked_bleed_64(uint64_t m, const uint32_t* in, uint32_t* out,
@@ -336,60 +329,33 @@ void apply_masked_bleed_64(uint64_t m, const uint32_t* in, uint32_t* out,
 	}
 }
 
-static int to_rgb_scale_factor_linear(const DeinterlacingStrength strength)
-{
-	using enum DeinterlacingStrength;
-
-	switch (strength) {
-	case Light: return 153;  // ~0.6x scaling
-	case Medium: return 204; // ~0.8x scaling
-	case Strong: return 230; // ~0.9x scaling
-	case Full: return 256;   // 1.0x scaling (no scaling)
-	default:
-		assertm(false, "Invalid DeinterlacingStrength value");
-		return 0;
-	}
-}
-
-static int to_rgb_scale_factor_dot(const DeinterlacingStrength strength)
-{
-	using enum DeinterlacingStrength;
-
-	switch (strength) {
-	case Light: return 193;  // ~0.75 scaling
-	case Medium: return 234; // ~0.91 scaling
-	case Strong: return 245; // ~0.96 scaling
-	case Full: return 256;   // 1.0x scaling (no scaling)
-	default:
-		assertm(false, "Invalid DeinterlacingStrength value");
-		return 0;
-	}
-}
-
 void Deinterlacer::CombineOutput(uint32_t* pixel_data, bit_buffer& mask,
                                  const DeinterlacingStrength strength) const
 {
 	assert(pixel_data);
 
-	std::vector<uint32_t> src(image.width * image.height);
+	std::vector<uint32_t> src(input_image.width * input_image.height);
 
 	constexpr auto BytesPerPixel = sizeof(uint32_t);
-	std::memcpy(src.data(), pixel_data, image.width * image.height * BytesPerPixel);
+	std::memcpy(src.data(),
+	            pixel_data,
+	            input_image.width * input_image.height * BytesPerPixel);
 
 	auto in_line = src.data();
 
 	// Start writing to the destination image from the second line
-	auto out_line = pixel_data + image.pitch_pixels;
+	auto out_line = pixel_data + input_image.pitch_pixels;
 
 	// Start reading the mask from the second line
 	auto mask_line = mask.data() + BufferOffset + buffer_pitch * 2;
 
 	const auto rgb_scale_factor = to_rgb_scale_factor_linear(strength);
 
-	for (auto y = 0; y < (image.height - 1); ++y) {
+	for (auto y = 0; y < (input_image.height - 1); ++y) {
 		auto mask_pos = mask_line;
 
-		for (auto x = 0; x < image.width / PixelsPerBitBufferElement; ++x) {
+		for (auto x = 0; x < input_image.width / PixelsPerBitBufferElement;
+		     ++x) {
 			const uint64_t m = mask_pos[x];
 			if (m) {
 				// 64 pixels = 64 uint32_t
@@ -400,97 +366,82 @@ void Deinterlacer::CombineOutput(uint32_t* pixel_data, bit_buffer& mask,
 			}
 		}
 
-		in_line += image.pitch_pixels;
-		out_line += image.pitch_pixels;
+		in_line += input_image.pitch_pixels;
+		out_line += input_image.pitch_pixels;
 
 		mask_line += buffer_pitch;
 	}
 }
 
-void Deinterlacer::DecodeInputImage(const RenderedImage& input_image)
+void Deinterlacer::DecodeInputImage(const RenderedImage& image)
 {
-	const auto& p = input_image.params;
+	const auto& p = image.params;
 
-	// Convert input image to 32-bit BGRX format and get rid of
-	// "baked-in" pixel and line doubling.
+	// Decode `image` into `decoded_image` as 32-bit BGRX, getting rid of
+	// "baked-in" pixel and line doubling. `input_image` is set to the
+	// dimensions of the decoded (un-doubled) result.
 	const auto pixel_skip_count = (p.width / p.video_mode.width) - 1;
 	const auto row_skip_count   = (p.height / p.video_mode.height) - 1;
 
-	image.width        = p.width / (pixel_skip_count + 1);
-	image.height       = p.height / (row_skip_count + 1);
-	image.pitch_pixels = image.width;
+	input_image.width        = p.width / (pixel_skip_count + 1);
+	input_image.height       = p.height / (row_skip_count + 1);
+	input_image.pitch_pixels = input_image.width;
 
-	decoded_image.resize(image.height * image.pitch_pixels);
+	decoded_image.resize(input_image.height * input_image.pitch_pixels);
 
 	// Convert pixel data
-	ImageDecoder image_decoder(input_image, row_skip_count, pixel_skip_count);
+	ImageDecoder image_decoder(image, row_skip_count, pixel_skip_count);
 
 	auto out_line = decoded_image.begin();
 
-	for (auto y = 0; y < image.height; ++y) {
+	for (auto y = 0; y < input_image.height; ++y) {
 		auto out = out_line;
 		image_decoder.GetNextRowAsBgrx32Pixels(out);
 
-		out_line += image.pitch_pixels;
+		out_line += input_image.pitch_pixels;
 	}
 }
 
-bool Deinterlacer::SetUpInputImage(const RenderedImage& input_image)
-{
-	if (input_image.params.pixel_format == PixelFormat::BGRX32_ByteArray) {
-
-		// Not undefined behaviour because the original image buffer was
-		// an uint32_t vector
-		image.width        = input_image.params.width;
-		image.height       = input_image.params.height;
-		image.pitch_pixels = input_image.pitch / sizeof(uint32_t);
-
-		image.data = reinterpret_cast<uint32_t*>(input_image.image_data);
-
-		return true;
-
-	} else {
-		DecodeInputImage(input_image);
-		image.data = decoded_image.data();
-
-		return false;
-	}
-}
-
-// Automatically deinterlace FMV videos in the input image that have every
+// Automatically deinterlace FMV videos in `image` (in place) that have every
 // second scanline black. Non-interlaced areas will be left intact.
 //
-RenderedImage Deinterlacer::LineDeinterlace(const RenderedImage& input_image,
+RenderedImage Deinterlacer::LineDeinterlace(const RenderedImage& image,
                                             const DeinterlacingStrength strength)
 {
-	assert(input_image.image_data);
-	assert(input_image.params.width > 0);
-	assert(input_image.params.height > 0);
+	assert(image.image_data);
+	assert(image.params.width > 0);
+	assert(image.params.height > 0);
+	assert(image.params.pixel_format == PixelFormat::BGRX32_ByteArray);
 
-	// `SetUpInputImage()` returns true if the image had to be decoded into
-	// a temporary buffer.
-	auto process_in_place = SetUpInputImage(input_image);
+	// Not undefined behaviour because the buffer behind `image.image_data`
+	// was originally an uint32_t vector
+	input_image.width  = image.params.width;
+	input_image.height = image.params.height;
+	input_image.pitch_pixels = image.pitch / static_cast<int>(sizeof(uint32_t));
+
+	input_image.data = reinterpret_cast<uint32_t*>(image.image_data);
 
 	// We store 64 1-bit pixels per uint64_t, plus 1 uint64_t for
 	// padding at the end of each row. We also store two padding
 	// rows at the top and bottom.
-	const auto bufsize = (image.width / PixelsPerBitBufferElement + BufferOffset) *
-	                     (image.height + 2);
+	const auto bufsize = (input_image.width / PixelsPerBitBufferElement +
+	                      BufferOffset) *
+	                     (input_image.height + 2);
 
 	buffer1.resize(bufsize);
 	buffer2.resize(bufsize);
 
-	buffer_pitch = image.width / PixelsPerBitBufferElement + BufferOffset;
+	buffer_pitch = input_image.width / PixelsPerBitBufferElement + BufferOffset;
 
-	// Attempt to detect the background colour of the input image based on
-	// some heuristics.
-	const auto bg_color = DetectBackgroundColor(image.data);
+	// Attempt to detect the background colour of the image based on some
+	// heuristics.
+	const auto bg_color = DetectBackgroundColor(input_image.data);
 
-	// Run a threshold pass on the original image to generate a 1-bit
+	// Run a threshold pass on the pixel data to generate a 1-bit
 	// mask. The mask bitplane is 0 for black pixels and 1 for non-black
 	// pixels. Interlaced areas will show up as alternating lines of 1s
 	// and 0s.
-	ThresholdInput(image.data, buffer1, bg_color);
+	ThresholdInput(input_image.data, buffer1, bg_color);
 
 	// Make a copy of the 1-bit mask, shift it one pixel down, and XOR it
 	// with the unshifted original mask. This will cause interlaced areas
@@ -520,7 +471,7 @@ RenderedImage Deinterlacer::LineDeinterlace(const RenderedImage& input_image,
 
 	// Now we have a bitmask that has large contiguous areas filled with 1s
 	// where we need to perform the deinterlacing. We'll combine the
-	// original image with this mask (we'll fill the "missing" black lines
+	// pixel data with this mask (we'll fill the "missing" black lines
 	// with the content above them), and apply an optional scaling factor to
 	// the "reconstructed" lines. Dimming the reconstructed lines a bit
 	// gives the deinterlaced image the illusion a higher resolution
@@ -528,69 +479,48 @@ RenderedImage Deinterlacer::LineDeinterlace(const RenderedImage& input_image,
 	// merely an illusion because the dimmed lines effectively introduce an
 	// anti-aliasing effect.
 	//
-	CombineOutput(image.data, buffer2, strength);
+	CombineOutput(input_image.data, buffer2, strength);
 
-	if (process_in_place) {
-		return input_image;
-
-	} else {
-		// Create a new `RenderedImage` if we didn't process the input
-		// image in-place
-		constexpr auto BytesPerPixel = sizeof(uint32_t);
-
-		// This won't copy the pixel data, just the container
-		RenderedImage new_image = input_image;
-
-		// We're always outputting a BGRX32 image if we had to decode it
-		new_image.params.pixel_format = PixelFormat::BGRX32_ByteArray;
-		new_image.pitch               = image.width * BytesPerPixel;
-
-		new_image.image_data = reinterpret_cast<uint8_t*>(
-		        decoded_image.data());
-
-		std::memcpy(new_image.image_data,
-		            image.data,
-		            image.width * image.height * BytesPerPixel);
-
-		return new_image;
-	}
+	return image;
 }
 
 // Automatically deinterlace "dot pattern" FMV videos in the CD-ROM version
 // of KGB and Dune. Non-interlaced areas will be left intact.
 //
-RenderedImage Deinterlacer::DotDeinterlace(const RenderedImage& input_image,
+RenderedImage Deinterlacer::DotDeinterlace(const RenderedImage& image,
                                            const DeinterlacingStrength strength)
 {
-	assert(input_image.image_data);
-	assert(input_image.params.width > 0);
-	assert(input_image.params.height > 0);
+	assert(image.image_data);
+	assert(image.params.width > 0);
+	assert(image.params.height > 0);
+	assert(image.params.pixel_format == PixelFormat::BGRX32_ByteArray);
 
-	const auto& p = input_image.params;
+	const auto& p = image.params;
 
-	// Convert input image to 32-bit BGRX format and get rid of
-	// "baked-in" pixel and line doubling. We do this because it's much
-	// easier to perform deinterlacing on the "raw" output without any
-	// width/height doubling, then reconstruct the width/height doubled
-	// image at the output stage.
+	// Decode `image` to 32-bit BGRX format and get rid of "baked-in"
+	// pixel and line doubling (`input_image` holds the un-doubled
+	// dimensions). We do this because it's much easier to perform
+	// deinterlacing on the "raw" output without any width/height doubling,
+	// then reconstruct the width/height doubled image in `image` at the
+	// output stage.
 	//
 	const auto pixel_skip_count = (p.width / p.video_mode.width) - 1;
 	const auto row_skip_count   = (p.height / p.video_mode.height) - 1;
 
-	image.width        = input_image.params.width / (pixel_skip_count + 1);
-	image.height       = input_image.params.height / (row_skip_count + 1);
-	image.pitch_pixels = image.width;
+	input_image.width        = image.params.width / (pixel_skip_count + 1);
+	input_image.height       = image.params.height / (row_skip_count + 1);
+	input_image.pitch_pixels = input_image.width;
 
 	// We'll decode two rows at a time
-	decoded_image.resize(image.width * 2);
+	dot_rows_buf.resize(input_image.width * 2);
 
-	ImageDecoder image_decoder(input_image, row_skip_count, pixel_skip_count);
+	ImageDecoder image_decoder(image, row_skip_count, pixel_skip_count);
 
 	const auto rgb_scale_factor = to_rgb_scale_factor_dot(strength);
 
-	// We're updating the input image in-place
-	uint8_t* out_line    = input_image.image_data;
-	const auto out_pitch = input_image.pitch;
+	// We're updating `image` in-place
+	uint8_t* out_line    = image.image_data;
+	const auto out_pitch = image.pitch;
 
 	// The "dot deinterlacing" pattern looks like this:
 	//
@@ -607,8 +537,8 @@ RenderedImage Deinterlacer::DotDeinterlace(const RenderedImage& input_image,
 	//
 	// We decode and process the image in odd & even row-pairs (rows 1 & 2,
 	// rows 3 & 4, etc.) If we can detect the above pattern on the current
-	// row-pair, we do the deinterlacing and write the result back to the
-	// input image. If we can't detect the pattern, we stop the process.
+	// row-pair, we do the deinterlacing and write the result back to
+	// `image`. If we can't detect the pattern, we stop the process.
 	//
 	// This works because "dot interlaced" FMV content in KGB and Dune is
 	// full-width and starts from the top of the screen. So we start
@@ -623,13 +553,13 @@ RenderedImage Deinterlacer::DotDeinterlace(const RenderedImage& input_image,
 	// should start in the top third of the screen.
 	auto y = 0;
 
-	while (y < image.height / 3) {
-		auto in_line = decoded_image.begin();
+	while (y < input_image.height / 3) {
+		auto in_line = dot_rows_buf.begin();
 		image_decoder.GetNextRowAsBgrx32Pixels(in_line);
 		++y;
 
 		uint64_t sum_pixels = 0;
-		for (auto x = 0; x < image.width; ++x) {
+		for (auto x = 0; x < input_image.width; ++x) {
 			sum_pixels += *(in_line + x);
 		}
 		if (sum_pixels == 0) {
@@ -645,9 +575,9 @@ RenderedImage Deinterlacer::DotDeinterlace(const RenderedImage& input_image,
 	//
 	bool first_iteration = true;
 
-	while (y < (image.height - 1)) {
+	while (y < (input_image.height - 1)) {
 		// Decode row N, except for the first iteration
-		auto in_line = decoded_image.begin();
+		auto in_line = dot_rows_buf.begin();
 		if (!first_iteration) {
 			image_decoder.GetNextRowAsBgrx32Pixels(in_line);
 			++y;
@@ -656,7 +586,7 @@ RenderedImage Deinterlacer::DotDeinterlace(const RenderedImage& input_image,
 		}
 
 		uint64_t odd_line_sum_odd_pixels = 0;
-		for (auto x = 1; x < image.width; x += 2) {
+		for (auto x = 1; x < input_image.width; x += 2) {
 			odd_line_sum_odd_pixels += *(in_line + x);
 		}
 		if (odd_line_sum_odd_pixels > 0) {
@@ -665,12 +595,12 @@ RenderedImage Deinterlacer::DotDeinterlace(const RenderedImage& input_image,
 		}
 
 		// Decode row N+1
-		in_line = decoded_image.begin() + image.width;
+		in_line = dot_rows_buf.begin() + input_image.width;
 		image_decoder.GetNextRowAsBgrx32Pixels(in_line);
 		++y;
 
 		uint64_t even_line_sum_all_pixels = 0;
-		for (auto x = 0; x < image.width; ++x) {
+		for (auto x = 0; x < input_image.width; ++x) {
 			even_line_sum_all_pixels += *(in_line + x);
 		}
 		if (even_line_sum_all_pixels > 0) {
@@ -678,11 +608,10 @@ RenderedImage Deinterlacer::DotDeinterlace(const RenderedImage& input_image,
 			break;
 		}
 
-		// Write the two deinterlaced lines to the input image in-place,
-		// taking the width/height doubling of the input image into
-		// account.
+		// Write the two deinterlaced lines to `image` in-place, taking
+		// the width/height doubling of `image` into account.
 		//
-		in_line = decoded_image.begin();
+		in_line = dot_rows_buf.begin();
 
 		if (!double_width && !double_height) {
 			WriteDotDeinterlacedOutput2x2(in_line,
@@ -710,7 +639,7 @@ RenderedImage Deinterlacer::DotDeinterlace(const RenderedImage& input_image,
 		}
 	}
 
-	return input_image;
+	return image;
 }
 
 void Deinterlacer::WriteDotDeinterlacedOutput2x2(
@@ -725,7 +654,7 @@ void Deinterlacer::WriteDotDeinterlacedOutput2x2(
 	// row 1 -  P   1b
 	// row 2 -  2a  2b
 
-	for (auto x = 0; x < image.width; x += 2) {
+	for (auto x = 0; x < input_image.width; x += 2) {
 		const auto p1 = *(in_line + x);
 
 		// row 1
@@ -757,7 +686,7 @@ void Deinterlacer::WriteDotDeinterlacedOutput2x4(
 	// row 3 -  3a  3b
 	// row 4 -  4a  4b
 
-	for (auto x = 0; x < image.width; x += 2) {
+	for (auto x = 0; x < input_image.width; x += 2) {
 		const auto p1 = *(in_line + x);
 
 		// row 1
@@ -794,7 +723,7 @@ void Deinterlacer::WriteDotDeinterlacedOutput4x2(
 	// row 1 -  P   P   1c  1d
 	// row 2 -  2a  2b  2c  2d
 
-	for (auto x = 0; x < image.width; x += 2) {
+	for (auto x = 0; x < input_image.width; x += 2) {
 		const auto p1 = *(in_line + x);
 
 		// row 1
@@ -829,7 +758,7 @@ void Deinterlacer::WriteDotDeinterlacedOutput4x4(
 	// row 3 -  3a  3b  3c  3d
 	// row 4 -  4a  4b  4c  4d
 
-	for (auto x = 0; x < image.width; x += 2) {
+	for (auto x = 0; x < input_image.width; x += 2) {
 		const auto p1 = *(in_line + x);
 
 		// row 1
@@ -860,26 +789,77 @@ void Deinterlacer::WriteDotDeinterlacedOutput4x4(
 	out_line += out_pitch * 4;
 }
 
-RenderedImage Deinterlacer::Deinterlace(const RenderedImage& input_image,
-                                        const DeinterlacingStrength strength)
+// Regular deinterlacing of 400+ line 256-colour, high-colour, and true
+// colour modes.
+static bool is_line_deinterlaced_mode(const VideoMode& mode)
 {
-	const auto mode = input_image.params.video_mode;
+	return mode.is_graphics_mode &&
+	       (mode.color_depth >= ColorDepth::IndexedColor256) &&
+	       (mode.height >= 400);
+}
 
-	if (mode.is_graphics_mode &&
-	    (mode.color_depth >= ColorDepth::IndexedColor256) &&
-	    (mode.height >= 400)) {
+// Special processing for KGB and Dune CD-ROM versions that use the weird
+// "dot pattern interlacing" in the 320x200 13h VGA mode.
+static bool is_dot_deinterlaced_mode(const VideoMode& mode)
+{
+	return mode.bios_mode_number == 0x13;
+}
 
-		// Regular deinterlacing of 400+ line 256-colour,
-		// high-colour, and true colour modes.
-		return LineDeinterlace(input_image, strength);
+RenderedImage Deinterlacer::DeinterlaceInPlace(const RenderedImage& image,
+                                               const DeinterlacingStrength strength)
+{
+	const auto& mode = image.params.video_mode;
 
-	} else if (mode.bios_mode_number == 0x13) {
-		// Special processing for KGB and Dune CD-ROM versions
-		// that use the weird "dot pattern interlacing" in the
-		// 320x200 13h VGA mode.
-		return DotDeinterlace(input_image, strength);
+	if (is_line_deinterlaced_mode(mode)) {
+		return LineDeinterlace(image, strength);
+
+	} else if (is_dot_deinterlaced_mode(mode)) {
+		return DotDeinterlace(image, strength);
 
 	} else {
-		return input_image;
+		return image;
 	}
+}
+
+RenderedImage Deinterlacer::Deinterlace(const RenderedImage& image,
+                                        const DeinterlacingStrength strength)
+{
+	const auto& mode = image.params.video_mode;
+
+	if (!is_line_deinterlaced_mode(mode) && !is_dot_deinterlaced_mode(mode)) {
+		return image;
+	}
+
+	// Decode `image` into `decoded_image` (converting it to un-doubled
+	// BGRX32 at video mode dimensions), then deinterlace that copy in
+	// place. `image` itself is never modified -- it's typically the render
+	// layer's latched source frame, which other consumers read too.
+	DecodeInputImage(image);
+
+	RenderedImage decoded = {};
+
+	decoded.params        = image.params;
+	decoded.params.width  = input_image.width;
+	decoded.params.height = input_image.height;
+
+	decoded.params.pixel_format = PixelFormat::BGRX32_ByteArray;
+
+	// The decoder has already removed any "baked-in" doubling;
+	// re-express baked double scanning as post-render height doubling so
+	// the params stay consistent with the video mode's intended
+	// presentation (and with its pixel aspect ratio).
+	if (decoded.params.rendered_double_scan) {
+		decoded.params.double_height = true;
+	}
+	decoded.params.rendered_double_scan    = false;
+	decoded.params.rendered_pixel_doubling = false;
+
+	// The decoder always emits the rows top to bottom
+	decoded.is_flipped_vertically = false;
+
+	decoded.pitch = input_image.width * static_cast<int>(sizeof(uint32_t));
+
+	decoded.image_data = reinterpret_cast<uint8_t*>(decoded_image.data());
+
+	return DeinterlaceInPlace(decoded, strength);
 }
