@@ -14,11 +14,25 @@
 
 #include "private/deinterlacer.h"
 
-#include "gui/render/scaler/scalers.h"
+#include "gui/render/frame_dirty_tracker.h"
 #include "hardware/video/vga.h"
 #include "utils/fraction.h"
 #include "utils/rect.h"
 #include "utils/rgb888.h"
+
+// The additional padding pixels are partly for some tweaked text modes
+// (e.g., Q200x25x8 used by Necromancer's DOS Navigator), plus as a safety
+// margin. The pixel-format expanders are plain per-pixel loops and must not
+// rely on reading past the end of a row; the padding survives purely as
+// buffer-sizing capacity.
+
+// Make sure `ScalerMaxWidth` remains a multiple of 8
+constexpr int ScalerWidthExtraPadding = 8 * 5;
+
+// Sized to accommodate custom VESA resolutions of up to 1920x1440 (see the
+// 'vesa_custom_resolution' config setting)
+constexpr int ScalerMaxWidth  = 1920 + ScalerWidthExtraPadding;
+constexpr int ScalerMaxHeight = 1440;
 
 enum class ViewportMode { Fit, Relative };
 
@@ -75,17 +89,6 @@ enum class AspectRatioCorrectionMode {
 	Stretch
 };
 
-struct RenderPalette {
-	std::array<Rgb888, NumVgaColors> rgb = {};
-
-	uint32_t lut[NumVgaColors]     = {};
-	uint8_t modified[NumVgaColors] = {};
-
-	bool changed = false;
-	int first    = 0;
-	int last     = 0;
-};
-
 struct Render {
 	ImageInfo src = {};
 
@@ -93,33 +96,23 @@ struct Render {
 	double fps = 0;
 
 	struct {
-		bool clear_cache = false;
+		int cache_pitch = 0;
 
-		ScalerLineHandler line_handler         = nullptr;
-		ScalerLineHandler line_palette_handler = nullptr;
-
-		int cache_pitch     = 0;
-		uint8_t* cache_read = nullptr;
+		// The row the next `RENDER_DrawLine()` call writes into `cache`
+		int curr_row = 0;
 
 		// std::vector guarantees 8-byte alignment in 64-bit builds
 		std::vector<uint32_t> cache = std::vector<uint32_t>(
 		        ScalerMaxWidth * ScalerMaxHeight);
 
-		int out_width      = 0;
-		int out_height     = 0;
-		int out_pitch      = 0;
-		uint8_t* out_write = nullptr;
-
 		// std::vector guarantees 8-byte alignment in 64-bit builds
 		std::vector<uint32_t> out_buf = std::vector<uint32_t>(
 		        ScalerMaxWidth * ScalerMaxHeight);
-
-		int y_scale = 0;
 	} scale = {};
 
 	// Source-pixel snapshot of the last completed frame. Deep-copied from
-	// `scale.cache` at the end of every successful
-	// `RENDER_EndUpdate(false)`.
+	// `scale.cache` in `RENDER_EndUpdate(false)` if the frame has changed
+	// (see `FrameDirtyTracker`).
 	//
 	// Used as a clean source for screenshots and video capture, so
 	// consumers don't read the live, possibly mid-frame `scale.cache`, and
@@ -130,8 +123,9 @@ struct Render {
 		std::vector<uint32_t> cache = std::vector<uint32_t>(
 		        ScalerMaxWidth * ScalerMaxHeight);
 
-		ImageInfo src         = {};
-		RenderPalette palette = {};
+		ImageInfo src = {};
+
+		std::array<Rgb888, NumVgaColors> palette = {};
 
 		int pitch = 0;
 
@@ -149,17 +143,18 @@ struct Render {
 		// `RENDER_RescaleLastFrame()` reads via this flag during
 		// pause-time recreates: with no scanout coming to repopulate
 		// the latch, the held bytes are the only source we can
-		// replay through the freshly-configured scaler.
+		// redraw the frame from.
 		bool populated = false;
 	} last_complete_source = {};
 
-	RenderPalette palette = {};
+	// Tracks whether the source cache has changed since the last latched
+	// frame, and whether the render backend has the last latched frame.
+	FrameDirtyTracker frame_dirty = {};
 
-	uint32_t* dest = nullptr;
+	std::array<Rgb888, NumVgaColors> palette = {};
 
 	bool active             = false;
 	bool render_in_progress = false;
-	bool updating_frame     = false;
 
 	AspectRatioCorrectionMode aspect_ratio_correction_mode = {};
 	IntegerScalingMode integer_scaling_mode                = {};
@@ -282,7 +277,13 @@ enum class ColorSpace {
 float get_gamma(const ColorSpace cs);
 
 extern Render render;
-extern ScalerLineHandler RENDER_DrawLine;
+
+// Called once per emitted scanline during VGA scanout (always through the
+// `ReelMagic_RENDER_DrawLine()` wrapper). A null `src_line_data` means
+// "line unchanged". Only active between a successful `RENDER_StartUpdate()`
+// and the matching `RENDER_EndUpdate()`; stray calls outside a scanout are
+// ignored.
+void RENDER_DrawLine(const void* src_line_data);
 
 void RENDER_Init();
 void RENDER_Reinit();
@@ -310,9 +311,20 @@ void RENDER_SetSize(const ImageInfo& image_info, const double frames_per_second)
 bool RENDER_StartUpdate();
 void RENDER_EndUpdate(bool abort);
 
+// Expand the latched source frame to 32-bit BGRX and hand it to the render
+// backend. Called from the present path; the expansion and upload only run
+// when the backend doesn't have the last latched frame yet (see
+// `FrameDirtyTracker`).
+//
+// Returns true if the backend holds the latest latched frame and is ready to
+// present it. Returns false if there is no valid frame yet (e.g., right after
+// startup or a video mode change), or if the upload has failed; failed uploads
+// are retried on the next call.
+bool RENDER_MaybeUploadFrame();
+
 // Returns the last completed source frame as a non-owning `RenderedImage`.
-// Never returns a torn mid-scanout view -- the live `render.scale.cache`
-// is private to the scaler.
+// Never returns a torn mid-scanout view, unlike reading the live
+// `render.scale.cache` directly.
 //
 // Normally the image is a view into the latched frame
 // (`render.last_complete_source`), which is never modified. When
@@ -330,8 +342,8 @@ void RENDER_EndUpdate(bool abort);
 RenderedImage RENDER_GetCurrentImage();
 
 // Rescale the latched source frame at the current output dimensions and
-// run it through `RENDER_EndUpdate(false)` so the renderer's
-// `last_framebuf` is refreshed. No effect on VGA timing or PIC -- the
+// run it through `RENDER_EndUpdate(false)` so it gets uploaded to the render
+// backend again on the next present. No effect on VGA timing or PIC -- the
 // emulator core stays paused. No-op if no frame has been latched yet.
 void RENDER_RescaleLastFrame();
 

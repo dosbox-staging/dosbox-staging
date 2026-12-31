@@ -20,9 +20,9 @@ enum class DeinterlacingStrength { Off, Light, Medium, Strong, Full };
  *
  * Handles 400-line or higher (S)VGA and VESA modes with 256 colours or more.
  *
- * There are special code paths to handle both the pre and post scaler variants
- * of these video modes (pre-scaler for image and video capturing, post-scaler
- * for the actual video output).
+ * There are two variants: `Deinterlace()` for image and video capturing, which
+ * never modifies the input image, and `DeinterlaceInPlace()` for the actual
+ * video output.
  */
 class Deinterlacer {
 public:
