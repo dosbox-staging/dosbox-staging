@@ -82,6 +82,15 @@ protected:
 		write_file(test_file_path / "noextfile", 2048);
 	}
 
+	void TearDown() override
+	{
+		// The BIOS disks outlive the emulated modules and keep their
+		// image files open, and Windows can't delete open files
+		imageDiskList.fill(nullptr);
+
+		DOSBoxTestFixture::TearDown();
+	}
+
 	std::string P(const std::string& name) const
 	{
 		return (test_file_path / name).string();
