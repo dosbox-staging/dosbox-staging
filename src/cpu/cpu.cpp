@@ -1085,12 +1085,15 @@ void CPU_Interrupt(Bitu num, Bitu type, Bitu oldeip)
 			case DESC_CODE_N_C_NA:
 			case DESC_CODE_R_C_A:
 			case DESC_CODE_R_C_NA:
-				/* Prepare stack for gate to same priviledge */
-				CPU_CHECK_COND(!cs_desc.saved.seg.p,
-				               "INT:Same level:CS segment not present",
-				               EXCEPTION_NP,
-				               (gate_sel & 0xfffc) +
-				                       ((type & CPU_INT_SOFTWARE) ? 0 : 1))
+				// Win16 interrupt handlers can live in discardable
+				// segments. Raise #NP before pushing the return frame
+				// so Windows can reload the segment and retry the INT.
+				if (!cs_desc.saved.seg.p) {
+					const auto error = (gate_sel & 0xfffc) +
+					                   ((type & CPU_INT_SOFTWARE) ? 0 : 1);
+					CPU_Exception(EXCEPTION_NP, error);
+					return;
+				}
 				if ((reg_flags & FLAG_VM) && (cs_dpl < cpu.cpl)) {
 					E_Exit("V86 interrupt doesn't change to pl0"); // or #GP(cs_sel)
 				}
