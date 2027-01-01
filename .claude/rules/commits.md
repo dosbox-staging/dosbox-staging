@@ -37,8 +37,21 @@ scripts instead of running `clang-format` or building the commits by hand.
 
        ./scripts/tools/compile-commits.sh <cmake-preset> [<first-commit>] --test
 
-   - The CMake preset is mandatory (e.g., `debug`).
+   - The CMake preset is mandatory. Use the standard preset of the platform
+     (e.g., `debug-macos`); see `building.md`.
    - Without `<first-commit>`, all commits not in `main` are checked. For
      stacked branches, pass the first commit of the branch.
    - The script checks out each commit and deletes build directories, so run it
      in a separate Git worktree.
+
+# Pull requests
+
+- Follow `docs/CONTRIBUTING.md`, including the policy on the use of generative
+  AI tools. The human contributor is responsible for the changes, and must
+  engage with the reviewers themselves.
+- Fill out every applicable section of `.github/pull_request_template.md`.
+  Only tick the checklist items that are true, and leave the "I am a human" and
+  self-review items for the contributor.
+- Apply the appropriate labels.
+- Update the PR description if later changes make it inaccurate.
+- Ask for a go-ahead before pushing, or creating or editing PRs.
