@@ -74,13 +74,18 @@ TEST(PathConversion, MissingFile)
 	EXPECT_FALSE(path_exists(to_native_path(nonexistent_file)));
 }
 
-constexpr char TEST_DIR[] = "tests/files/no_path";
-
 struct CreateDirTest : public testing::Test {
-	~CreateDirTest() override {
-		if (path_exists(TEST_DIR)) {
+	// Every test needs its own directory because CTest can run them in
+	// parallel, and they delete the directory when they finish.
+	const std_fs::path test_dir =
+	        std::string("tests/files/no_path_") +
+	        testing::UnitTest::GetInstance()->current_test_info()->name();
+
+	~CreateDirTest() override
+	{
+		if (path_exists(test_dir)) {
 			std::error_code ec = {};
-			std_fs::remove(TEST_DIR, ec);
+			std_fs::remove(test_dir, ec);
 		}
 	}
 };
@@ -108,10 +113,10 @@ TEST(SimplifyPath, CanBeSimplifiedComplex)
 
 TEST_F(CreateDirTest, CreateDirWithoutFail)
 {
-	ASSERT_FALSE(path_exists(TEST_DIR));
-	EXPECT_EQ(create_dir_if_not_exist(TEST_DIR), true);
-	EXPECT_TRUE(path_exists(TEST_DIR));
-	EXPECT_EQ(create_dir_if_not_exist(TEST_DIR), true);
+	ASSERT_FALSE(path_exists(test_dir));
+	EXPECT_EQ(create_dir_if_not_exist(test_dir), true);
+	EXPECT_TRUE(path_exists(test_dir));
+	EXPECT_EQ(create_dir_if_not_exist(test_dir), true);
 }
 
 TEST_F(CreateDirTest, FailDueToFileExisting)
