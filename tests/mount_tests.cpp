@@ -17,18 +17,13 @@
 #include <string_view>
 #include <vector>
 
-#if defined(WIN32)
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
-
 #include "dos/drives.h"
 #include "dosbox_test_fixture.h"
 #include "hardware/ide.h"
 #include "ints/bios_disk.h"
 #include "misc/cross.h"
 #include "utils/env_utils.h"
+#include "utils/temp_dir.h"
 
 namespace {
 
@@ -36,7 +31,8 @@ namespace std_fs = std::filesystem;
 
 class MountTest : public DOSBoxTestFixture {
 protected:
-	static std_fs::path test_file_path;
+	const TempDir temp_dir            = TempDir("mount_test_files");
+	const std_fs::path test_file_path = temp_dir.GetPath();
 
 	static void write_file(const std_fs::path& path,
 	                       size_t num_bytes = 1024, char fill = 0)
@@ -50,7 +46,6 @@ protected:
 	{
 		DOSBoxTestFixture::SetUp();
 
-		std_fs::create_directories(test_file_path);
 		std_fs::create_directories(test_file_path / "plain_dir");
 		std_fs::create_directories(test_file_path / "overlay_base");
 		std_fs::create_directories(test_file_path / "overlay_layer");
@@ -87,19 +82,7 @@ protected:
 		write_file(test_file_path / "noextfile", 2048);
 	}
 
-	void TearDown() override
-	{
-		DOSBoxTestFixture::TearDown();
-	}
-
-	// Runs once after all tests in this suite.
-	static void TearDownTestSuite()
-	{
-		std::error_code ec;
-		std_fs::remove_all(test_file_path, ec);
-	}
-
-	static std::string P(const std::string& name)
+	std::string P(const std::string& name) const
 	{
 		return (test_file_path / name).string();
 	}
@@ -129,32 +112,6 @@ protected:
 		return program->ProcessArguments(program->cmd);
 	}
 };
-
-// Use unique test file paths otherwise when when run tests in parallell
-// chunks with the -j option (e.g. -j 16) the teardown and the setup steps of
-// two chunks can overlap and cause test failures.
-//
-// The timestamp alone is not unique; the system clock might only have
-// microsecond resolution (e.g., on macOS), so two processes started at the
-// same time can end up with the same path.
-//
-std_fs::path MountTest::test_file_path = [] {
-	const auto now = duration_cast<std::chrono::nanoseconds>(
-	                         std::chrono::system_clock::now().time_since_epoch())
-	                         .count();
-
-#if defined(WIN32)
-	const auto process_id = _getpid();
-#else
-	const auto process_id = getpid();
-#endif
-
-	// Anchored to this source file's location rather than the
-	// process's CWD
-	return std_fs::path(__FILE__).parent_path() /
-	       (std::to_string(now) + "_" + std::to_string(process_id) +
-	        "_mount_test_files");
-}();
 
 // ---------------------------------------------------------------------
 // Error paths: ProcessArguments() must return std::nullopt.

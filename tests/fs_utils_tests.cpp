@@ -3,6 +3,7 @@
 
 #include "misc/support.h"
 #include "utils/fs_utils.h"
+#include "utils/temp_dir.h"
 
 #include <gtest/gtest.h>
 
@@ -75,19 +76,8 @@ TEST(PathConversion, MissingFile)
 }
 
 struct CreateDirTest : public testing::Test {
-	// Every test needs its own directory because CTest can run them in
-	// parallel, and they delete the directory when they finish.
-	const std_fs::path test_dir =
-	        std::string("tests/files/no_path_") +
-	        testing::UnitTest::GetInstance()->current_test_info()->name();
-
-	~CreateDirTest() override
-	{
-		if (path_exists(test_dir)) {
-			std::error_code ec = {};
-			std_fs::remove(test_dir, ec);
-		}
-	}
+	const TempDir temp_dir      = TempDir("create_dir_test_files");
+	const std_fs::path test_dir = temp_dir.GetPath() / "no_path";
 };
 
 TEST(SimplifyPath, Nominal)
