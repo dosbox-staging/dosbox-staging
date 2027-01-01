@@ -17,6 +17,12 @@
 #include <string_view>
 #include <vector>
 
+#if defined(WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
 #include "dos/drives.h"
 #include "dosbox_test_fixture.h"
 #include "hardware/ide.h"
@@ -128,15 +134,26 @@ protected:
 // chunks with the -j option (e.g. -j 16) the teardown and the setup steps of
 // two chunks can overlap and cause test failures.
 //
+// The timestamp alone is not unique; the system clock might only have
+// microsecond resolution (e.g., on macOS), so two processes started at the
+// same time can end up with the same path.
+//
 std_fs::path MountTest::test_file_path = [] {
 	const auto now = duration_cast<std::chrono::nanoseconds>(
 	                         std::chrono::system_clock::now().time_since_epoch())
 	                         .count();
 
+#if defined(WIN32)
+	const auto process_id = _getpid();
+#else
+	const auto process_id = getpid();
+#endif
+
 	// Anchored to this source file's location rather than the
 	// process's CWD
 	return std_fs::path(__FILE__).parent_path() /
-	       (std::to_string(now) + "_mount_test_files");
+	       (std::to_string(now) + "_" + std::to_string(process_id) +
+	        "_mount_test_files");
 }();
 
 // ---------------------------------------------------------------------
