@@ -42,6 +42,9 @@ add_executable(dosbox_tests
     unicode_tests.cpp
     window_geometry_tests.cpp
     multi_prefix_tests.cpp
+
+    utils/temp_dir.cpp
+    utils/temp_dir.h
 )
 
 # Disable some warnings for deliberately flawed test cases

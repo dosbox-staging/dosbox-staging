@@ -5,58 +5,25 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <set>
 #include <string>
 #include <vector>
 
-#if defined(WIN32)
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
-
 #include "dos/dos.h"
 #include "dosbox_test_fixture.h"
 #include "misc/cross.h"
+#include "utils/temp_dir.h"
 
 namespace {
 
 namespace std_fs = std::filesystem;
 
-int get_process_id()
-{
-#if defined(WIN32)
-	return _getpid();
-#else
-	return getpid();
-#endif
-}
-
 class DriveCacheTest : public DOSBoxTestFixture {
 protected:
-	// Unique per run, so parallel test runs don't clash. The timestamp
-	// alone is not enough; the system clock might only have microsecond
-	// resolution (e.g., on macOS).
-	std_fs::path test_dir =
-	        std_fs::path(__FILE__).parent_path() /
-	        (std::to_string(
-	                 std::chrono::system_clock::now().time_since_epoch().count()) +
-	         "_" + std::to_string(get_process_id()) + "_drive_cache_test_files");
-
-	void SetUp() override
-	{
-		DOSBoxTestFixture::SetUp();
-		std_fs::create_directories(test_dir);
-	}
-
-	void TearDown() override
-	{
-		std_fs::remove_all(test_dir);
-		DOSBoxTestFixture::TearDown();
-	}
+	const TempDir temp_dir      = TempDir("drive_cache_test_files");
+	const std_fs::path test_dir = temp_dir.GetPath();
 
 	void CreateHostFile(const std::string& name) const
 	{
