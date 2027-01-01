@@ -351,7 +351,16 @@ void ShaderPipeline::CreatePassOutputTextures()
 
 			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) !=
 			    GL_FRAMEBUFFER_COMPLETE) {
-				LOG_ERR("OPENGL: Framebuffer is not complete");
+				// Most likely the output exceeds the maximum
+				// texture size (e.g., with very large
+				// `relative` viewports). This is not fatal; the
+				// image will be black until the pipeline is
+				// recreated with a smaller output size.
+				LOG_ERR("OPENGL: Cannot create %dx%d pixel output for shader pass '%s'; "
+				        "try reducing the viewport size",
+				        iroundf(pass.out_viewport.w),
+				        iroundf(pass.out_viewport.h),
+				        pass.shader.info.pass_name.c_str());
 			}
 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		}

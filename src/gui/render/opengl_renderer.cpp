@@ -716,7 +716,9 @@ RenderedImage OpenGlRenderer::ReadPixelsPostShader([[maybe_unused]] const DosBox
 	const auto image_size_bytes = check_cast<uint32_t>(image.params.height *
 	                                                   image.pitch);
 
-	image.image_data = new uint8_t[image_size_bytes];
+	// Zero-initialised so we never save uninitialised memory if the
+	// readback fails
+	image.image_data = new uint8_t[image_size_bytes]();
 
 	image.is_flipped_vertically = true;
 
