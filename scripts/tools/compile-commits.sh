@@ -20,6 +20,24 @@ restore_branch() {
 	git checkout "$CURRENT_BRANCH" &> /dev/null
 }
 
+# Print the build directory of a CMake configure preset. This is not always
+# `build/<preset>`; e.g., `debug-linux-vcpkg` uses `build/debug-linux`, and the
+# Windows `*-manual` presets inherit the directory of their parent preset.
+get_build_dir() {
+	python3 - "$1" <<-'EOF'
+		import json, sys
+
+		with open("CMakePresets.json", encoding="utf-8") as f:
+		    presets = {p["name"]: p for p in json.load(f)["configurePresets"]}
+
+		preset = presets[sys.argv[1]]
+		while "binaryDir" not in preset:
+		    preset = presets[preset["inherits"]]
+
+		print(preset["binaryDir"].replace("${sourceDir}/", ""))
+	EOF
+}
+
 print_failure() {
 	local REASON=$1
 	local COMMIT=$2
@@ -48,7 +66,7 @@ compile_commit() {
 
 	# Configure if the build directory does not exist (this happens when
 	# compiling the first commit)
-	if ! test -d "${BUILD_DIR:?}/$CMAKE_PRESET"; then
+	if ! test -d "${BUILD_DIR:?}"; then
 		DO_CONFIGURE=1
 	fi
 
@@ -68,7 +86,7 @@ compile_commit() {
 
 	# Perform CMake configure if we need to
 	if [[ $DO_CONFIGURE -eq 1 ]]; then
-		rm -rf "${BUILD_DIR:?}/$CMAKE_PRESET"
+		rm -rf "${BUILD_DIR:?}"
 
 		local CONFIGURE_CMD="cmake --preset=$CMAKE_PRESET"
 		if ! $CONFIGURE_CMD >/dev/null; then
@@ -167,11 +185,15 @@ fi
 
 CMAKE_PRESET=${POSITIONAL[0]}
 FROM_HASH=${POSITIONAL[1]:-}
-BUILD_DIR=build
+
+if ! BUILD_DIR=$(get_build_dir "$CMAKE_PRESET" 2>/dev/null); then
+	echo "Error: cannot find the build directory of CMake preset: $CMAKE_PRESET"
+	exit 1
+fi
 echo
 
 # Ensure CMake configure is triggered before compiling the first commit
-rm -rf "${BUILD_DIR:?}/$CMAKE_PRESET"
+rm -rf "${BUILD_DIR:?}"
 
 PARENT_BRANCH=main
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
