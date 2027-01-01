@@ -355,9 +355,11 @@ You'll need to submit code changes via GitHub PRs. The key points
    be prefixed with `style:` (e.g., `style: Reformat midi_fluidsynth.cpp`).
 
 3. Make sure that all your commits can be compiled individually. This is very
-   important for bisecting, and we strictly enforce it. You can just run
-   `scripts/tools/compile-commits.sh` to compile all commits of the PR you're
-   working on.
+   important for bisecting, and we strictly enforce it. See
+   [compile-commits](#compile-commits) to learn how to check this.
+
+4. Make sure that each of your commits is formatted according to our
+   [clang-format](#clang-format) rules, not just the last one.
 
 
 #### Commit messages
@@ -422,9 +424,20 @@ For an example of a commit that followed all of these rules, see commit
 ### compile-commits
 
 Make sure that all your commits can be compiled individually. This is very
-important for bisecting, and we strictly enforce it. You can simply just run
-`scripts/tools/compile-commits.sh` to compile all commits of the PR you're
-working on.
+important for bisecting, and we strictly enforce it. Run
+`scripts/tools/compile-commits.sh` with a CMake preset to compile all commits
+of your branch that are not in `main`:
+
+    $ scripts/tools/compile-commits.sh debug-linux
+
+If your branch is based on another branch (e.g., when working with stacked
+PRs), pass in the first commit of your branch as well:
+
+    $ scripts/tools/compile-commits.sh debug-linux 1a2b3c4d
+
+The script checks out each commit and deletes build directories to force clean
+builds, so it's best to run it in a separate [Git
+worktree](https://git-scm.com/docs/git-worktree).
 
 Pass `--test` to also run the ctest suite after each commit compiles, or
 `--test-filter PATTERN` to run only the tests matching `PATTERN` (this implies
@@ -450,6 +463,17 @@ helper script to format C/C++ code touched by your latest commit:
 
     $ git commit -m "Edit some C++ code"
     $ ./scripts/tools/format-commit.sh
+
+To format every commit of your branch, run the script on each commit during a
+rebase (replace `main` with the parent branch when working with stacked PRs):
+
+    $ git rebase --exec './scripts/tools/format-commit.sh && { git diff --quiet HEAD || git commit -a --amend --no-edit; }' main
+
+The rebase stops if the script fails (e.g., because `clang-format` is missing);
+fix the problem, then run the script on that commit again before continuing.
+
+Reformatting a commit can cause conflicts in later commits that touch the same
+lines; resolve them, then run `git rebase --continue`.
 
 Run `./scripts/tools/format-commit.sh --help` to learn about available options.
 
