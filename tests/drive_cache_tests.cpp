@@ -49,8 +49,11 @@ protected:
 	// Short name of a host file that is alone in its directory
 	std::string ShortNameOf(const std::string& name)
 	{
-		std_fs::remove_all(test_dir);
-		std_fs::create_directories(test_dir);
+		// Keep the directory itself, as its existence is what reserves
+		// its unique name
+		for (const auto& entry : std_fs::directory_iterator(test_dir)) {
+			std_fs::remove_all(entry.path());
+		}
 		CreateHostFile(name);
 
 		DOS_Drive_Cache cache(BasePath().c_str());
