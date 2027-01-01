@@ -61,7 +61,7 @@ compile_commit() {
 
 	# Configure when any CMake or vcpkg config has been changed
 	if [[ $DO_CONFIGURE -eq 0 ]]; then
-		if git diff --name-only HEAD~1 | grep -E '^CMake|^vcpkg^' >/dev/null; then
+		if git diff --name-only HEAD~1 | grep -E '^CMake|^vcpkg' >/dev/null; then
 			DO_CONFIGURE=1
 		fi
 	fi
