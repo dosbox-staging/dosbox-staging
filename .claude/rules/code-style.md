@@ -25,7 +25,9 @@ conventions — do not reformat it.
 
 # After any code change, verify:
 
-1. `clang-format -i <changed files>` or `./scripts/tools/format-commit.sh`
+1. Commit, then run `./scripts/tools/format-commit.sh` to format the lines you've
+   touched. Don't run `clang-format -i` on whole files, as that also reformats
+   unrelated code. See `commits.md` for the checks to run before pushing.
 
 # Language
 

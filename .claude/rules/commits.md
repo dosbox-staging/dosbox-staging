@@ -14,4 +14,31 @@ globs: "**/*"
 - Website layout/theme: `website:` prefix
 - Formatting-only changes: separate commit
 - Never add Co-Authored-By lines to commits
-- Verify all commits compile: `scripts/tools/compile-commits.sh`
+
+# Before pushing
+
+Check every commit of the branch, not just the last one. Repeat this after
+rewriting history (rebasing, amending, or resolving conflicts). Use these
+scripts instead of running `clang-format` or building the commits by hand.
+
+1. Format each commit right after creating it:
+
+       git diff --quiet HEAD && ./scripts/tools/format-commit.sh && { git diff --quiet HEAD || git commit -a --amend --no-edit; }
+
+   This does nothing and fails if there are uncommitted changes to tracked
+   files, so they can't end up in the commit; commit or stash them first. It
+   also fails without amending if the formatter fails.
+
+   The script only formats the lines touched by the latest commit. To format
+   all commits of a branch, run the above on each commit with
+   `git rebase --exec '<command>' <parent-branch>`.
+
+2. Check that all commits compile and pass the tests:
+
+       ./scripts/tools/compile-commits.sh <cmake-preset> [<first-commit>] --test
+
+   - The CMake preset is mandatory (e.g., `debug`).
+   - Without `<first-commit>`, all commits not in `main` are checked. For
+     stacked branches, pass the first commit of the branch.
+   - The script checks out each commit and deletes build directories, so run it
+     in a separate Git worktree.
