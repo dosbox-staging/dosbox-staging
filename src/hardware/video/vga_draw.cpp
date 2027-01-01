@@ -81,14 +81,16 @@
 //   "latching" the frame.
 //
 // - When it's time to present the frame, `RENDER_MaybeUploadFrame()` converts
-//   the whole latched frame to 32-bit BGRX32 pixels and passes it to the
-//   OpenGL or SDL render backend. The backend updates the texture representing
-//   the emulated video output, and performs the optional width and/or height
-//   doubling.
+//   the latched frame to 32-bit BGRX32 pixels (unless it's in that format
+//   already) and passes it to the OpenGL or SDL render backend. The backend
+//   updates the texture representing the emulated video output, and performs
+//   the optional width and/or height doubling.
 //
 // - Frames that haven't changed are not latched, converted, or uploaded again.
-//   This is still very much worth it even on modern hardware as many DOS games
-//   run at fairly low frame rates (often below 15-20 FPS or much lower). See
+//   When only a part of the frame has changed, only the rows between the first
+//   and last changed row are processed. This is still very much worth it even
+//   on modern hardware as many DOS games run at fairly low frame rates (often
+//   below 15-20 FPS or much lower) and don't even redraw the whole screen. See
 //   `FrameDirtyTracker` for the details.
 //
 

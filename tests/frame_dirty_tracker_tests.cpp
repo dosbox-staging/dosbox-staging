@@ -93,4 +93,119 @@ TEST(FrameDirtyTracker, ForceRedrawMakesDirtyAndUploadPending)
 	EXPECT_FALSE(tracker.IsUploadPending());
 }
 
+TEST(FrameDirtyTracker, RowMarksAccumulateIntoTheDirtySpan)
+{
+	FrameDirtyTracker tracker = {};
+
+	tracker.MarkRowDirty(42);
+	tracker.MarkRowDirty(7);
+	tracker.MarkRowDirty(13);
+
+	EXPECT_TRUE(tracker.IsDirty());
+	EXPECT_EQ(tracker.GetDirtyRowSpan().first, 7);
+	EXPECT_EQ(tracker.GetDirtyRowSpan().last, 42);
+}
+
+TEST(FrameDirtyTracker, PaletteChangeDirtiesTheWholeFrame)
+{
+	FrameDirtyTracker tracker = {};
+
+	tracker.MarkRowDirty(100);
+	tracker.MarkDirty();
+
+	EXPECT_EQ(tracker.GetDirtyRowSpan().first, 0);
+	EXPECT_EQ(tracker.GetDirtyRowSpan().last, FrameDirtyTracker::WholeFrameRows);
+}
+
+TEST(FrameDirtyTracker, LatchingMovesTheDirtySpanToThePendingUpload)
+{
+	FrameDirtyTracker tracker = {};
+
+	tracker.MarkRowDirty(10);
+	tracker.MarkRowDirty(20);
+	tracker.MarkLatched();
+
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().first, 10);
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().last, 20);
+
+	// The dirty span starts fresh: rows marked after latching must not
+	// widen the pending upload span
+	tracker.MarkRowDirty(500);
+
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().first, 10);
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().last, 20);
+	EXPECT_EQ(tracker.GetDirtyRowSpan().first, 500);
+	EXPECT_EQ(tracker.GetDirtyRowSpan().last, 500);
+}
+
+TEST(FrameDirtyTracker, UnpresentedLatchesUnionTheirPendingSpans)
+{
+	// Presents can lag the DOS rate: when a second frame is latched
+	// before the first was uploaded, the upload must cover both.
+	FrameDirtyTracker tracker = {};
+
+	tracker.MarkRowDirty(10);
+	tracker.MarkLatched();
+
+	tracker.MarkRowDirty(300);
+	tracker.MarkLatched();
+
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().first, 10);
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().last, 300);
+}
+
+TEST(FrameDirtyTracker, UploadingClearsThePendingSpan)
+{
+	FrameDirtyTracker tracker = {};
+
+	tracker.MarkRowDirty(10);
+	tracker.MarkLatched();
+	tracker.MarkUploaded();
+
+	tracker.MarkRowDirty(200);
+	tracker.MarkLatched();
+
+	// Only the new frame's rows are pending, not the already-uploaded
+	// ones
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().first, 200);
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().last, 200);
+}
+
+TEST(FrameDirtyTracker, SpanSurvivesAbortedScanouts)
+{
+	// Same rule as for the dirty flag: the aborted rows are already in the
+	// current source frame, so they must stay in the dirty span until a
+	// completed frame is latched.
+	FrameDirtyTracker tracker = {};
+
+	tracker.MarkRowDirty(50);
+
+	// ... scanout aborts here (nothing to call) ...
+
+	tracker.MarkRowDirty(60);
+	tracker.MarkLatched();
+
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().first, 50);
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().last, 60);
+}
+
+TEST(FrameDirtyTracker, ForceRedrawMarksTheWholeFrame)
+{
+	FrameDirtyTracker tracker = {};
+
+	// Start with the last latched frame already uploaded
+	tracker.MarkRowDirty(10);
+	tracker.MarkLatched();
+	tracker.MarkUploaded();
+
+	tracker.ForceRedraw();
+
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().first, 0);
+	EXPECT_EQ(tracker.GetPendingUploadRowSpan().last,
+	          FrameDirtyTracker::WholeFrameRows);
+
+	EXPECT_EQ(tracker.GetDirtyRowSpan().first, 0);
+	EXPECT_EQ(tracker.GetDirtyRowSpan().last, FrameDirtyTracker::WholeFrameRows);
+}
+
 } // namespace
