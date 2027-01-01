@@ -160,6 +160,8 @@ bool ShaderPipeline::IsPipelineComplete() const
 
 void ShaderPipeline::NotifyViewportSizeChanged(const DosBox::Rect& new_viewport)
 {
+	output_stale = true;
+
 	if (viewport == new_viewport) {
 		return;
 	}
@@ -178,6 +180,8 @@ void ShaderPipeline::NotifyRenderSizeChanged(const int input_texture_width,
                                              const bool double_height,
                                              const GLuint new_input_texture)
 {
+	output_stale = true;
+
 	if ((ifloor(input_texture.size.w) == input_texture_width) &&
 	    (ifloor(input_texture.size.h) == input_texture_height) &&
 	    (input_texture.double_width == double_width) &&
@@ -199,6 +203,8 @@ void ShaderPipeline::NotifyRenderSizeChanged(const int input_texture_width,
 
 void ShaderPipeline::NotifyVideoModeChanged(const VideoMode& new_video_mode)
 {
+	output_stale = true;
+
 	if (video_mode == new_video_mode) {
 		return;
 	}
@@ -310,9 +316,11 @@ void ShaderPipeline::SetPassOutputSizes()
 		}();
 
 		if (std::next(it) == shader_passes.end()) {
-			// The last pass is rendered directly to the window's
-			// framebuffer
-			pass.out_viewport = viewport;
+			// The last pass renders into its own viewport-sized
+			// FBO, positioned at the origin; the render backend
+			// blits it to the viewport rectangle of the window's
+			// framebuffer at present time.
+			pass.out_viewport = {0.0f, 0.0f, viewport.w, viewport.h};
 		} else {
 			pass.out_viewport = {width, height};
 		}
@@ -324,11 +332,7 @@ void ShaderPipeline::CreatePassOutputTextures()
 	for (auto it = shader_passes.begin(); it != shader_passes.end(); ++it) {
 		auto& pass = *it;
 
-		// The last pass is rendered directly to the window's
-		// framebuffer, so we don't need to create an output texture for
-		// it
-		if (std::next(it) != shader_passes.end()) {
-
+		{
 			// Create output texture
 			const auto& preset = pass.shader.info.default_preset;
 
@@ -347,7 +351,16 @@ void ShaderPipeline::CreatePassOutputTextures()
 
 			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) !=
 			    GL_FRAMEBUFFER_COMPLETE) {
-				LOG_ERR("OPENGL: Framebuffer is not complete");
+				// Most likely the output exceeds the maximum
+				// texture size (e.g., with very large
+				// `relative` viewports). This is not fatal; the
+				// image will be black until the pipeline is
+				// recreated with a smaller output size.
+				LOG_ERR("OPENGL: Cannot create %dx%d pixel output for shader pass '%s'; "
+				        "try reducing the viewport size",
+				        iroundf(pass.out_viewport.w),
+				        iroundf(pass.out_viewport.h),
+				        pass.shader.info.pass_name.c_str());
 			}
 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		}
@@ -423,6 +436,8 @@ GLuint ShaderPipeline::CreateTexture(const DosBox::Rect& size,
 
 void ShaderPipeline::SetMainShader(const Shader& shader)
 {
+	output_stale = true;
+
 	main_shader        = shader;
 	main_shader_preset = shader.info.default_preset;
 
@@ -434,6 +449,8 @@ void ShaderPipeline::SetMainShader(const Shader& shader)
 
 void ShaderPipeline::SetMainShaderPreset(const ShaderPreset& preset)
 {
+	output_stale = true;
+
 	main_shader_preset = preset;
 
 	if (IsPipelineComplete()) {
@@ -443,6 +460,8 @@ void ShaderPipeline::SetMainShaderPreset(const ShaderPreset& preset)
 
 void ShaderPipeline::SetColorSpace(const ColorSpace _color_space)
 {
+	output_stale = true;
+
 	color_space = _color_space;
 
 	if (IsPipelineComplete()) {
@@ -452,6 +471,8 @@ void ShaderPipeline::SetColorSpace(const ColorSpace _color_space)
 
 void ShaderPipeline::EnableImageAdjustments(const bool enable)
 {
+	output_stale = true;
+
 	enable_image_adjustments = enable;
 
 	if (IsPipelineComplete()) {
@@ -461,6 +482,8 @@ void ShaderPipeline::EnableImageAdjustments(const bool enable)
 
 void ShaderPipeline::SetImageAdjustmentSettings(const ImageAdjustmentSettings& settings)
 {
+	output_stale = true;
+
 	image_adjustment_settings = settings;
 
 	if (IsPipelineComplete()) {
@@ -470,6 +493,8 @@ void ShaderPipeline::SetImageAdjustmentSettings(const ImageAdjustmentSettings& s
 
 void ShaderPipeline::SetDeditheringStrength(const float strength)
 {
+	output_stale = true;
+
 	dedithering_strength = strength;
 
 	const auto enable_dedithering = (strength > 0.0f);
@@ -490,13 +515,32 @@ void ShaderPipeline::SetDeditheringStrength(const float strength)
 	}
 }
 
-void ShaderPipeline::Render(const GLuint vertex_array_object) const
+void ShaderPipeline::Render(const GLuint vertex_array_object)
 {
 	assert(IsPipelineComplete());
 
 	for (const auto& pass : shader_passes) {
 		RenderPass(pass, vertex_array_object);
 	}
+
+	output_stale = false;
+}
+
+void ShaderPipeline::NotifyInputTextureUpdated()
+{
+	output_stale = true;
+}
+
+bool ShaderPipeline::IsOutputStale() const
+{
+	return output_stale;
+}
+
+GLuint ShaderPipeline::GetOutputFbo() const
+{
+	assert(!shader_passes.empty());
+
+	return shader_passes.back().out_fbo;
 }
 
 ShaderPass& ShaderPipeline::GetShaderPass(const std::string& name)

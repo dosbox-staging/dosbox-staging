@@ -74,8 +74,8 @@ static bool is_deinterlacing()
 	return (render.deinterlacing_strength != DeinterlacingStrength::Off);
 }
 
-// Diff the incoming line against the source cache and copy it in when it
-// changed. No pixel-format conversion and no render backend involvement
+// Diff the incoming line against the current source frame and copy it in when
+// it changed. No pixel-format conversion and no render backend involvement
 // happens during scanout; changed frames are latched at the end of the
 // scanout and expanded to 32-bit BGRX at present time (see
 // `RENDER_MaybeUploadFrame()`).
@@ -90,26 +90,28 @@ void RENDER_DrawLine(const void* src_line_data)
 
 	// VGA can emit more lines than the configured source height in edge
 	// cases (split-line and `vblank_skip` interactions); drop the excess.
-	if (render.scale.curr_row >= render.src.height) {
+	if (render.curr_source.curr_row >= render.src.height) {
 		return;
 	}
 
 	// A null line means "line unchanged"; only the row advances
 	if (src_line_data) {
-		auto cache_row = reinterpret_cast<uint8_t*>(
-		                         render.scale.cache.data()) +
-		                 static_cast<size_t>(render.scale.curr_row) *
-		                         render.scale.cache_pitch;
+		auto source_row = reinterpret_cast<uint8_t*>(
+		                          render.curr_source.pixels.data()) +
+		                  static_cast<size_t>(render.curr_source.curr_row) *
+		                          render.curr_source.pitch;
 
-		if (std::memcmp(src_line_data, cache_row, render.scale.cache_pitch) !=
+		if (std::memcmp(src_line_data, source_row, render.curr_source.pitch) !=
 		    0) {
-			std::memcpy(cache_row, src_line_data, render.scale.cache_pitch);
+			std::memcpy(source_row,
+			            src_line_data,
+			            render.curr_source.pitch);
 
 			render.frame_dirty.MarkDirty();
 		}
 	}
 
-	++render.scale.curr_row;
+	++render.curr_source.curr_row;
 }
 
 bool RENDER_StartUpdate()
@@ -121,9 +123,9 @@ bool RENDER_StartUpdate()
 		return false;
 	}
 
-	// Scanout writes into the source cache only; the render backend is
-	// not involved until the frame completes (see `RENDER_EndUpdate()`).
-	render.scale.curr_row = 0;
+	// Scanout writes into the current source frame only; the render backend
+	// is not involved until the frame completes (see `RENDER_EndUpdate()`).
+	render.curr_source.curr_row = 0;
 
 	render.render_in_progress = true;
 	return true;
@@ -147,7 +149,7 @@ RenderedImage RENDER_GetCurrentImage()
 	image.pitch  = render.last_complete_source.pitch;
 
 	image.image_data = reinterpret_cast<uint8_t*>(
-	        render.last_complete_source.cache.data());
+	        render.last_complete_source.pixels.data());
 
 	image.palette = render.last_complete_source.palette;
 
@@ -178,21 +180,21 @@ static void handle_capture_frame()
 // Latch the just-finished frame's source pixels into
 // `render.last_complete_source` so screenshots / video capture and pause-time
 // re-scale can read a clean, complete frame instead of the live
-// `render.scale.cache` (which can be in the middle of an update during a
-// scanout).
+// `render.curr_source.pixels` (which can be in the middle of an update during
+// a scanout).
 //
 static void latch_last_complete_source()
 {
-	const auto bytes = static_cast<size_t>(render.scale.cache_pitch) *
+	const auto bytes = static_cast<size_t>(render.curr_source.pitch) *
 	                   static_cast<size_t>(render.src.height);
 
-	std::memcpy(render.last_complete_source.cache.data(),
-	            render.scale.cache.data(),
+	std::memcpy(render.last_complete_source.pixels.data(),
+	            render.curr_source.pixels.data(),
 	            bytes);
 
 	render.last_complete_source.src       = render.src;
 	render.last_complete_source.palette   = render.palette;
-	render.last_complete_source.pitch     = render.scale.cache_pitch;
+	render.last_complete_source.pitch     = render.curr_source.pitch;
 	render.last_complete_source.valid     = true;
 	render.last_complete_source.populated = true;
 }
@@ -222,7 +224,7 @@ bool RENDER_MaybeUploadFrame()
 
 	// The latch rows are tightly packed, so the whole frame can be
 	// expanded in one go
-	auto* dst = render.scale.out_buf.data();
+	auto* dst = render.upload_buf.data();
 
 	switch (latch.src.pixel_format) {
 	case PixelFormat::Indexed8: {
@@ -236,7 +238,7 @@ bool RENDER_MaybeUploadFrame()
 		}
 
 		expand_indexed8_to_bgrx32(reinterpret_cast<const uint8_t*>(
-		                                  latch.cache.data()),
+		                                  latch.pixels.data()),
 		                          dst,
 		                          num_pixels,
 		                          palette_lut.data());
@@ -244,27 +246,27 @@ bool RENDER_MaybeUploadFrame()
 
 	case PixelFormat::RGB555_Packed16:
 		expand_rgb555_to_bgrx32(reinterpret_cast<const uint16_t*>(
-		                                latch.cache.data()),
+		                                latch.pixels.data()),
 		                        dst,
 		                        num_pixels);
 		break;
 
 	case PixelFormat::RGB565_Packed16:
 		expand_rgb565_to_bgrx32(reinterpret_cast<const uint16_t*>(
-		                                latch.cache.data()),
+		                                latch.pixels.data()),
 		                        dst,
 		                        num_pixels);
 		break;
 
 	case PixelFormat::BGR24_ByteArray:
 		expand_bgr24_to_bgrx32(reinterpret_cast<const uint8_t*>(
-		                               latch.cache.data()),
+		                               latch.pixels.data()),
 		                       dst,
 		                       num_pixels);
 		break;
 
 	case PixelFormat::BGRX32_ByteArray:
-		copy_bgrx32(latch.cache.data(), dst, num_pixels);
+		copy_bgrx32(latch.pixels.data(), dst, num_pixels);
 		break;
 
 	default:
@@ -320,8 +322,8 @@ void RENDER_EndUpdate(const bool abort)
 	// frame per DOS frame.
 	//
 	// An aborted scanout must NOT clear the dirty flag (see
-	// `FrameDirtyTracker`): its lines are already in the source cache, so
-	// they'd otherwise never be latched and displayed.
+	// `FrameDirtyTracker`): its lines are already in the current source
+	// frame, so they'd otherwise never be latched and displayed.
 	//
 	// A rendered capture still in progress here means its frame couldn't be
 	// presented yet. Hold on to that frame until the capture completes so
@@ -418,7 +420,7 @@ void RENDER_RescaleLastFrame()
 	}
 
 	// Force a full redraw: the frame must be latched and uploaded again
-	// even if the fed rows happen to match the source cache.
+	// even if the fed rows happen to match the current source frame.
 	render.frame_dirty.ForceRedraw();
 
 	if (!RENDER_StartUpdate()) {
@@ -427,7 +429,7 @@ void RENDER_RescaleLastFrame()
 
 	const auto pitch     = render.last_complete_source.pitch;
 	const auto* row_base = reinterpret_cast<const uint8_t*>(
-	        render.last_complete_source.cache.data());
+	        render.last_complete_source.pixels.data());
 
 	// Pick the latched row to feed for each output row. The ratio
 	// `latched_height / render_height` is one of {1/1, 2/1, 1/2} per
@@ -485,20 +487,20 @@ static void render_reset()
 
 	switch (render.src.pixel_format) {
 	case PixelFormat::Indexed8:
-		render.scale.cache_pitch = render.src.width * 1;
+		render.curr_source.pitch = render.src.width * 1;
 		break;
 
 	case PixelFormat::RGB555_Packed16:
 	case PixelFormat::RGB565_Packed16:
-		render.scale.cache_pitch = render.src.width * 2;
+		render.curr_source.pitch = render.src.width * 2;
 		break;
 
 	case PixelFormat::BGR24_ByteArray:
-		render.scale.cache_pitch = render.src.width * 3;
+		render.curr_source.pitch = render.src.width * 3;
 		break;
 
 	case PixelFormat::BGRX32_ByteArray:
-		render.scale.cache_pitch = render.src.width * 4;
+		render.curr_source.pitch = render.src.width * 4;
 		break;
 
 	default:
@@ -508,7 +510,7 @@ static void render_reset()
 
 	// A reset can land mid-scanout (window events can fire
 	// `GFX_CallbackReset` while line events are in flight); the in-flight
-	// frame keeps writing into the source cache. The current row is
+	// frame keeps writing into the current source frame. The current row is
 	// deliberately NOT reset, so the remaining lines land at their real
 	// rows.
 
@@ -549,8 +551,8 @@ void RENDER_SetSize(const ImageInfo& image_info, const double frames_per_second)
 	render.last_complete_source.valid = false;
 
 	if (image_info.width == 0 || image_info.height == 0 ||
-	    image_info.width > ScalerMaxWidth ||
-	    image_info.height > ScalerMaxHeight) {
+	    image_info.width > RenderMaxWidth ||
+	    image_info.height > RenderMaxHeight) {
 		return;
 	}
 

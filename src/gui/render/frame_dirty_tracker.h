@@ -10,15 +10,16 @@
 // Every frame goes through three stages on its way to the screen, and each
 // stage has its own copy of the frame:
 //
-//   1. Source cache (`Render::scale.cache`) -- The emulated video card draws
-//      into this line by line during scanout via `RENDER_DrawLine()`. While a
-//      scanout is in progress, it contains a mix of lines from the new and
-//      the previous frame.
+//   1. Current source frame (`Render::curr_source`) -- The emulated video card
+//      draws into this line by line during scanout via `RENDER_DrawLine()`.
+//      While a scanout is in progress, it contains a mix of lines from the new
+//      and the previous frame.
 //
 //   2. Latched frame (`Render::last_complete_source`) -- A snapshot of the
-//      source cache and the palette taken at the end of a completed scanout
-//      in `RENDER_EndUpdate()`. Taking the snapshot is called "latching".
-//      This is always a complete frame, so it's safe to read at any time.
+//      current source frame and the palette taken at the end of a completed
+//      scanout in `RENDER_EndUpdate()`. Taking the snapshot is called
+//      "latching". This is always a complete frame, so it's safe to read at
+//      any time.
 //
 //   3. Uploaded frame -- The render backend's own copy of the latched frame
 //      (e.g., an OpenGL texture), updated in `RENDER_MaybeUploadFrame()`.
@@ -26,8 +27,8 @@
 //
 // The tracker tells you which of the two copy operations are due:
 //
-//   - `IsDirty()` -- The source cache or the palette has changed since the
-//     last latched frame (1 -> 2 is due). Check this at the end of a
+//   - `IsDirty()` -- The current source frame or the palette has changed since
+//     the last latched frame (1 -> 2 is due). Check this at the end of a
 //     completed scanout, and call `MarkLatched()` after latching the frame.
 //
 //   - `IsUploadPending()` -- The render backend doesn't have the last latched
@@ -36,10 +37,11 @@
 //
 // Aborted scanouts need no special handling: don't latch the frame and don't
 // call anything on the tracker. It's important that the frame stays dirty in
-// this case. The lines drawn before the abort are already in the source
-// cache, so if the next scanout draws the same lines again, they won't be
-// detected as changes. If aborting cleared the dirty flag, those lines would
-// never get latched, and the screen would be stuck showing the old frame.
+// this case. The lines drawn before the abort are already in the current
+// source frame, so if the next scanout draws the same lines again, they won't
+// be detected as changes. If aborting cleared the dirty flag, those lines
+// would never get latched, and the screen would be stuck showing the old
+// frame.
 //
 class FrameDirtyTracker {
 public:
@@ -53,7 +55,8 @@ public:
 		return is_upload_pending;
 	}
 
-	// Call when a line in the source cache or the palette has changed.
+	// Call when a line of the current source frame or the palette has
+	// changed.
 	void MarkDirty()
 	{
 		is_dirty = true;

@@ -114,8 +114,8 @@ public:
 	// Sets dedithering strength.
 	virtual void SetDeditheringStrength(const float strength) = 0;
 
-	// Read the specified rectangle of the post-shader from the window's
-	// framebuffer.
+	// Read the specified rectangle of the post-shader image as shown in the
+	// window. The rectangle is relative to the window's framebuffer.
 	virtual RenderedImage ReadPixelsPostShader(const DosBox::Rect output_rect_px) = 0;
 };
 
