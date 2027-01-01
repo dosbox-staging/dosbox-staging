@@ -68,7 +68,7 @@ compile_commit() {
 
 	# Perform CMake configure if we need to
 	if [[ $DO_CONFIGURE -eq 1 ]]; then
-		rm -rf $BUILD_DIR
+		rm -rf "${BUILD_DIR:?}/$CMAKE_PRESET"
 
 		local CONFIGURE_CMD="cmake --preset=$CMAKE_PRESET"
 		if ! $CONFIGURE_CMD >/dev/null; then
