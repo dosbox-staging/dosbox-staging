@@ -130,6 +130,14 @@ run_tests() {
 usage() {
 	echo "Usage: compile-commits.sh CMAKE_PRESET [FROM_HASH] [--test] [--test-filter PATTERN]"
 	echo
+	echo "Must be executed from the project root."
+	echo
+	echo "CMAKE_PRESET is the name of a configure preset in CMakePresets.json (e.g.,"
+	echo "debug-macos), not the name of a build directory. The build directory is"
+	echo "looked up from the preset; it's assumed to be in the standard location under"
+	echo "build/ in the project root. It will be deleted when starting the script to"
+	echo "force a clean build."
+	echo
 	echo "If FROM_HASH is not specified, the script compiles all commits in the"
 	echo "current branch (assuming the parent branch is 'main')."
 	echo
