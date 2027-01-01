@@ -446,7 +446,7 @@ bool DOS_MakeDir(const char* const dir)
 
 	const auto drive_ptr = Drives.at(drive);
 
-	if (drive_ptr->IsReadOnly()) {
+	if (drive_ptr->IsReadOnly() || DOS_FindDevice(dir) != DOS_DEVICES) {
 		DOS_SetError(DOSERR_ACCESS_DENIED);
 		return false;
 	}
