@@ -2,10 +2,15 @@
 // SPDX-FileCopyrightText:  2002-2021 The DOSBox Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
+#include <bit>
+
 #include "cpu/callback.h"
 #include "dos.h"
 #include "dosbox.h"
+#include "drives.h"
 #include "hardware/memory.h"
+#include "utils/math_utils.h"
 
 #ifdef _MSC_VER
 #pragma pack(1)
@@ -61,8 +66,143 @@ static uint8_t country_info[0x22] = {
 /* Reservered 5     */  0x00, 0x00, 0x00, 0x00, 0x00
 };
 
-void DOS_SetupTables(void) {
-	uint16_t seg;Bitu i;
+struct VolumeLayout {
+	uint32_t bytes_per_sector    = 0;
+	uint32_t sectors_per_cluster = 0;
+	uint32_t reserved_sectors    = 0;
+	uint32_t num_fats            = 0;
+	uint32_t root_entries        = 0;
+	uint32_t sectors_per_fat     = 0;
+	uint32_t num_clusters        = 0;
+};
+
+static VolumeLayout get_volume_layout(DOS_Drive& drive)
+{
+	if (const auto fat_drive = dynamic_cast<const fatDrive*>(&drive)) {
+		const auto& boot_sector = fat_drive->GetBootSector();
+
+		return {.bytes_per_sector    = boot_sector.bytespersector,
+		        .sectors_per_cluster = boot_sector.sectorspercluster,
+		        .reserved_sectors    = boot_sector.reservedsectors,
+		        .num_fats            = boot_sector.fatcopies,
+		        .root_entries        = boot_sector.rootdirentries,
+		        .sectors_per_fat     = boot_sector.sectorsperfat,
+		        .num_clusters        = fat_drive->GetClusterCount()};
+	}
+
+	// The other drives have no FAT, so describe a FAT volume of the same
+	// size
+	uint16_t bytes_per_sector   = 0;
+	uint8_t sectors_per_cluster = 0;
+	uint16_t num_clusters       = 0;
+	uint16_t free_clusters      = 0;
+
+	drive.AllocationInfo(&bytes_per_sector,
+	                     &sectors_per_cluster,
+	                     &num_clusters,
+	                     &free_clusters);
+
+	// MOUNT accepts zero sizes, so avoid dividing by them
+	VolumeLayout layout = {
+	        .bytes_per_sector = std::max<uint32_t>(bytes_per_sector, 1),
+	        .sectors_per_cluster = std::max<uint32_t>(sectors_per_cluster, 1),
+	        .reserved_sectors = 1,
+	        .num_fats         = 2,
+	        .root_entries     = 512,
+	        .num_clusters     = num_clusters};
+
+	constexpr auto MaxFat12Clusters = 4084;
+
+	const auto bits_per_entry = (num_clusters <= MaxFat12Clusters) ? 12 : 16;
+
+	// The first two FAT entries are reserved
+	const auto fat_bits = (layout.num_clusters + 2) * bits_per_entry;
+
+	layout.sectors_per_fat = ceil_udivide(fat_bits, layout.bytes_per_sector * 8);
+
+	return layout;
+}
+
+// Uses physical writes because disks can be swapped at any time, even when a
+// program has enabled paging
+static void write_drive_parameter_block(const uint8_t drive_num, const RealPt next)
+{
+	const auto block = RealToPhysical(DOS_GetDriveParameterBlock(drive_num));
+
+	for (size_t i = 0; i < sizeof(sDPB); ++i) {
+		phys_writeb(block + i, 0);
+	}
+	phys_writeb(block + offsetof(sDPB, drive), drive_num);
+	phys_writeb(block + offsetof(sDPB, unit), drive_num);
+	phys_writed(block + offsetof(sDPB, device_header), 0xffffffff);
+	phys_writed(block + offsetof(sDPB, next), next);
+	phys_writew(block + offsetof(sDPB, free_clusters), 0xffff);
+
+	const auto& drive = Drives.at(drive_num);
+	if (!drive) {
+		return;
+	}
+
+	constexpr uint32_t DirEntrySize = 32;
+
+	const auto layout       = get_volume_layout(*drive);
+	const auto cluster_mask = layout.sectors_per_cluster - 1;
+
+	const auto first_root_sector = layout.reserved_sectors +
+	                               layout.num_fats * layout.sectors_per_fat;
+
+	const auto first_data_sector = first_root_sector +
+	                               ceil_udivide(layout.root_entries * DirEntrySize,
+	                                            layout.bytes_per_sector);
+
+	// Cluster numbers start at 2
+	const auto max_cluster = std::min<uint32_t>(layout.num_clusters + 1, 0xffff);
+
+	phys_writew(block + offsetof(sDPB, bytes_per_sector), layout.bytes_per_sector);
+	phys_writeb(block + offsetof(sDPB, cluster_mask), cluster_mask);
+	phys_writeb(block + offsetof(sDPB, cluster_shift),
+	            std::bit_width(cluster_mask));
+	phys_writew(block + offsetof(sDPB, reserved_sectors), layout.reserved_sectors);
+	phys_writeb(block + offsetof(sDPB, num_fats), layout.num_fats);
+	phys_writew(block + offsetof(sDPB, root_entries), layout.root_entries);
+	phys_writew(block + offsetof(sDPB, first_data_sector), first_data_sector);
+	phys_writew(block + offsetof(sDPB, max_cluster), max_cluster);
+	phys_writew(block + offsetof(sDPB, sectors_per_fat), layout.sectors_per_fat);
+	phys_writew(block + offsetof(sDPB, first_root_sector), first_root_sector);
+	phys_writeb(block + offsetof(sDPB, media_id), drive->GetMediaByte());
+}
+
+RealPt DOS_GetDriveParameterBlock(const uint8_t drive)
+{
+	return RealMake(dos.tables.dpb, drive * sizeof(sDPB));
+}
+
+void DOS_UpdateDriveParameterBlocks()
+{
+	constexpr RealPt EndOfChain = 0xffffffff;
+
+	auto first = EndOfChain;
+
+	for (auto i = DOS_DRIVES - 1; i >= 0; --i) {
+		const auto drive_num = static_cast<uint8_t>(i);
+		write_drive_parameter_block(drive_num, first);
+
+		// CD-ROM drives are handled by MSCDEX, so they aren't block
+		// devices
+		const auto& drive = Drives.at(drive_num);
+		if (drive && !drive->IsRemovable()) {
+			first = DOS_GetDriveParameterBlock(drive_num);
+		}
+	}
+
+	// The list of lists starts with the pointer to the first block
+	phys_writed(RealToPhysical(dos_infoblock.GetPointer()), first);
+}
+
+void DOS_SetupTables(void)
+{
+	uint16_t seg;
+	Bitu i;
 	dos.tables.tempdta=RealMake(DOS_GetMemory(4),0);
 	dos.tables.tempdta_fcbdelete=RealMake(DOS_GetMemory(4),0);
 	/* Create the DOS Info Block */
@@ -137,15 +277,8 @@ void DOS_SetupTables(void) {
 	real_writew(seg,4,100);				//File Table supports 100 files
 	dos_infoblock.SetFCBTable(RealMake(seg,0));
 
-	/* Create a fake DPB */
-	dos.tables.dpb=DOS_GetMemory(16);
-	dos.tables.mediaid=RealMake(dos.tables.dpb,0x17);	//Media ID offset in DPB
-	for (i=0;i<DOS_DRIVES;i++) {
-		real_writeb(dos.tables.dpb,i*9,i);				// drive number
-		real_writeb(dos.tables.dpb,i*9+1,i);			// unit number
-		real_writew(dos.tables.dpb,i*9+2,0x0200);		// bytes per sector
-		mem_writew(RealToPhysical(dos.tables.mediaid)+i*9,0);
-	}
+	dos.tables.dpb = DOS_GetMemory(ceil_udivide(DOS_DRIVES * sizeof(sDPB), 16u));
+	DOS_UpdateDriveParameterBlocks();
 
 	/* Create Device command packet area */
 	dos.dcp = DOS_GetMemory(3);

@@ -864,20 +864,24 @@ static Bitu DOS_21Handler(void) {
 		break;
 	case 0x1f: /* Get drive parameter block for default drive */
 	case 0x32: /* Get drive parameter block for specific drive */
-		{	/* Officially a dpb should be returned as well. The disk detection part is implemented */
-			uint8_t drive=reg_dl;
-			if (!drive || reg_ah==0x1f) drive = DOS_GetDefaultDrive();
-			else drive--;
-			if (drive < DOS_DRIVES && Drives[drive] && !Drives[drive]->IsRemovable()) {
-				reg_al = 0x00;
-				SegSet16(ds,dos.tables.dpb);
-				reg_bx = drive*9;
-				LOG(LOG_DOSMISC,LOG_ERROR)("Get drive parameter block.");
-			} else {
-				reg_al=0xff;
-			}
+	{
+		uint8_t drive = reg_dl;
+		if (!drive || reg_ah == 0x1f) {
+			drive = DOS_GetDefaultDrive();
+		} else {
+			drive--;
 		}
-		break;
+		if (drive < DOS_DRIVES && Drives[drive] &&
+		    !Drives[drive]->IsRemovable()) {
+			reg_al         = 0x00;
+			const auto dpb = DOS_GetDriveParameterBlock(drive);
+			SegSet16(ds, RealSegment(dpb));
+			reg_bx = RealOffset(dpb);
+			LOG(LOG_DOSMISC, LOG_ERROR)("Get drive parameter block.");
+		} else {
+			reg_al = 0xff;
+		}
+	} break;
 	case 0x33: /* Extended Break Checking */
 		switch (reg_al) {
 			case 0: reg_dl = dos.breakcheck;       break; /* Get the breakcheck flag */

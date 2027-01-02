@@ -260,6 +260,7 @@ void DriveManager::CycleDisks(int requested_drive, bool notify)
 			new_disk->Activate();
 		}
 		Drives.at(drive) = new_disk;
+		DOS_UpdateDriveParameterBlocks();
 
 		// Re-attach the new drive to the controller
 		if (is_cdrom && index > -1) {

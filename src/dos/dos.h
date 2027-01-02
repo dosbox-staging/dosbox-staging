@@ -340,6 +340,42 @@ void DOS_SetupMisc(void);
 /* The DOS Tables */
 void DOS_SetupTables(void);
 
+// Drive parameter block (DPB) as laid out by DOS 4.0 and later
+#ifdef _MSC_VER
+#pragma pack(1)
+#endif
+struct sDPB {
+	uint8_t drive;              // 0x00 0=A:, 1=B:, etc.
+	uint8_t unit;               // 0x01 unit number within the device driver
+	uint16_t bytes_per_sector;  // 0x02
+	uint8_t cluster_mask;       // 0x04 sectors per cluster - 1
+	uint8_t cluster_shift;      // 0x05 log2 of the sectors per cluster
+	uint16_t reserved_sectors;  // 0x06 sectors before the first FAT
+	uint8_t num_fats;           // 0x08
+	uint16_t root_entries;      // 0x09
+	uint16_t first_data_sector; // 0x0b
+	uint16_t max_cluster;       // 0x0d highest cluster number
+	uint16_t sectors_per_fat;   // 0x0f
+	uint16_t first_root_sector; // 0x11
+	RealPt device_header;       // 0x13
+	uint8_t media_id;           // 0x17
+	uint8_t access_flag;        // 0x18 0x00 if accessed, 0xff if not
+	RealPt next;                // 0x19 next block, or 0xffffffff
+	uint16_t search_cluster; // 0x1d where to start looking for free space
+	uint16_t free_clusters;  // 0x1f 0xffff if unknown
+} GCC_ATTRIBUTE(packed);
+#ifdef _MSC_VER
+#pragma pack()
+#endif
+
+static_assert(sizeof(sDPB) == 33);
+
+// Returns the address of the drive's parameter block
+RealPt DOS_GetDriveParameterBlock(uint8_t drive);
+
+// Must be called whenever a drive gets mounted, unmounted, or swapped
+void DOS_UpdateDriveParameterBlocks();
+
 /* Internal DOS Setup Programs */
 void DOS_SetupPrograms(void);
 
@@ -1018,7 +1054,6 @@ struct DOS_Block {
 	bool internal_output = {};
 
 	struct {
-		RealPt mediaid           = {};
 		RealPt tempdta           = {};
 		RealPt tempdta_fcbdelete = {};
 		RealPt dbcs              = {};
@@ -1029,8 +1064,8 @@ struct DOS_Block {
 		// Will be copied to dos memory. resides in real mem
 		uint8_t* country = {};
 
-		// Fake Disk parameter system using only the first entry so the
-		// drive letter matches
+		// Segment of the drive parameter blocks, one for each drive
+		// letter
 		uint16_t dpb = {};
 	} tables = {};
 

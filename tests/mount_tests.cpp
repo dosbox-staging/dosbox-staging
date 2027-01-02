@@ -17,10 +17,15 @@
 #include <string_view>
 #include <vector>
 
+#include "cpu/callback.h"
+#include "cpu/registers.h"
 #include "dos/drives.h"
+#include "dos/programs/mount_common.h"
 #include "dosbox_test_fixture.h"
 #include "hardware/ide.h"
+#include "hardware/memory.h"
 #include "ints/bios_disk.h"
+#include "ints/int10.h"
 #include "misc/cross.h"
 #include "utils/env_utils.h"
 #include "utils/temp_dir.h"
@@ -2516,6 +2521,349 @@ TEST_F(MountDiskImageTest, OverlayOnReadOnlyFloppyImageIsRefused)
 	// refused and the read-only floppy image stays mounted
 	EXPECT_EQ(DriveAt('A'), base_drive);
 	EXPECT_TRUE(DriveAt('A')->IsReadOnly());
+}
+
+// Drive parameter blocks
+// ---------------------------------------------------------------------
+
+// Reads the DOS 4.0+ drive parameter block (DPB) layout
+struct DriveParameterBlock {
+	explicit DriveParameterBlock(const RealPt block_address)
+	        : address(block_address),
+	          drive(Byte(0x00)),
+	          unit(Byte(0x01)),
+	          bytes_per_sector(Word(0x02)),
+	          cluster_mask(Byte(0x04)),
+	          cluster_shift(Byte(0x05)),
+	          reserved_sectors(Word(0x06)),
+	          num_fats(Byte(0x08)),
+	          root_entries(Word(0x09)),
+	          first_data_sector(Word(0x0b)),
+	          max_cluster(Word(0x0d)),
+	          sectors_per_fat(Word(0x0f)),
+	          first_root_sector(Word(0x11)),
+	          media_id(Byte(0x17)),
+	          next(mem_readd(RealToPhysical(block_address) + 0x19))
+	{}
+
+	RealPt address        = 0;
+	int drive             = 0;
+	int unit              = 0;
+	int bytes_per_sector  = 0;
+	int cluster_mask      = 0;
+	int cluster_shift     = 0;
+	int reserved_sectors  = 0;
+	int num_fats          = 0;
+	int root_entries      = 0;
+	int first_data_sector = 0;
+	int max_cluster       = 0;
+	int sectors_per_fat   = 0;
+	int first_root_sector = 0;
+	int media_id          = 0;
+	RealPt next           = 0;
+
+private:
+	int Byte(const int offset) const
+	{
+		return mem_readb(RealToPhysical(address) + offset);
+	}
+	int Word(const int offset) const
+	{
+		return mem_readw(RealToPhysical(address) + offset);
+	}
+};
+
+class DriveParameterBlockTest : public MountDiskImageTest {
+protected:
+	static constexpr RealPt EndOfChain = 0xffffffff;
+
+	void SetUp() override
+	{
+		MountDiskImageTest::SetUp();
+
+		original_ds = SegValue(ds);
+		original_es = SegValue(es);
+	}
+
+	void TearDown() override
+	{
+		// The DOS calls return pointers in the segment registers, which
+		// outlive the emulated modules
+		SegSet16(ds, original_ds);
+		SegSet16(es, original_es);
+
+		MountDiskImageTest::TearDown();
+	}
+
+	// Walks the chain like a DOS program would: from the first pointer in
+	// the list of lists until the end marker
+	static std::vector<DriveParameterBlock> GetChain()
+	{
+		reg_ah = 0x52;
+		CALLBACK_RunRealInt(0x21);
+
+		std::vector<DriveParameterBlock> chain = {};
+
+		auto next = real_readd(SegValue(es), reg_bx);
+		while (next != EndOfChain) {
+			if (chain.size() == DOS_DRIVES) {
+				ADD_FAILURE() << "The chain is not terminated";
+				break;
+			}
+			chain.emplace_back(next);
+			next = chain.back().next;
+		}
+		return chain;
+	}
+
+	static std::string GetChainDrives()
+	{
+		std::string drives = {};
+		for (const auto& block : GetChain()) {
+			EXPECT_EQ(block.unit, block.drive);
+			drives += drive_letter(check_cast<uint8_t>(block.drive));
+		}
+		return drives;
+	}
+
+	static std::optional<DriveParameterBlock> FindInChain(const char letter)
+	{
+		for (const auto& block : GetChain()) {
+			if (block.drive == drive_index(letter)) {
+				return block;
+			}
+		}
+		return {};
+	}
+
+	// Returns the address of the block from `INT 21h/AH=32h`, or nothing
+	// if the drive is invalid
+	static std::optional<RealPt> QueryDrive(const char letter)
+	{
+		reg_ah = 0x32;
+		reg_dl = drive_index(letter) + 1;
+		CALLBACK_RunRealInt(0x21);
+
+		if (reg_al != 0) {
+			EXPECT_EQ(reg_al, 0xff);
+			return {};
+		}
+		return RealMake(SegValue(ds), reg_bx);
+	}
+
+	static std::optional<RealPt> QueryDefaultDrive()
+	{
+		reg_ah = 0x1f;
+		CALLBACK_RunRealInt(0x21);
+
+		if (reg_al != 0) {
+			return {};
+		}
+		return RealMake(SegValue(ds), reg_bx);
+	}
+
+private:
+	uint16_t original_ds = 0;
+	uint16_t original_es = 0;
+};
+
+TEST_F(DriveParameterBlockTest, ChainFollowsMountedDrives)
+{
+	write_floppy_image(P("floppy.img"), "FLOPPY");
+	write_iso_image(P("cdrom.iso"), "CDROM");
+
+	EXPECT_EQ(GetChainDrives(), "Z");
+
+	Mount("D " + P("plain_dir"));
+	EXPECT_EQ(GetChainDrives(), "DZ");
+
+	Mount("A " + P("floppy.img") + " -t floppy");
+	EXPECT_EQ(GetChainDrives(), "ADZ");
+
+	// CD-ROM drives are handled by MSCDEX and have no parameter block
+	Mount("E " + P("cdrom.iso") + " -t iso");
+	ASSERT_TRUE(DriveAt('E'));
+	EXPECT_EQ(GetChainDrives(), "ADZ");
+
+	UnmountHelper('D');
+	EXPECT_EQ(GetChainDrives(), "AZ");
+
+	UnmountHelper('A');
+	EXPECT_EQ(GetChainDrives(), "Z");
+}
+
+TEST_F(DriveParameterBlockTest, DirectoryMount)
+{
+	Mount("C " + P("plain_dir"));
+
+	const auto block = FindInChain('C');
+	ASSERT_TRUE(block);
+
+	// 32765 clusters of 32 sectors, described as a FAT16 volume
+	EXPECT_EQ(block->bytes_per_sector, 512);
+	EXPECT_EQ(block->cluster_mask, 31);
+	EXPECT_EQ(block->cluster_shift, 5);
+	EXPECT_EQ(block->reserved_sectors, 1);
+	EXPECT_EQ(block->num_fats, 2);
+	EXPECT_EQ(block->root_entries, 512);
+	EXPECT_EQ(block->sectors_per_fat, 128);
+	EXPECT_EQ(block->first_root_sector, 257);
+	EXPECT_EQ(block->first_data_sector, 289);
+	EXPECT_EQ(block->max_cluster, 32766);
+	EXPECT_EQ(block->media_id, MediaId::HardDisk);
+}
+
+TEST_F(DriveParameterBlockTest, FloppyImage)
+{
+	write_floppy_image(P("floppy.img"), "FLOPPY");
+	Mount("A " + P("floppy.img") + " -t floppy");
+
+	const auto block = FindInChain('A');
+	ASSERT_TRUE(block);
+
+	EXPECT_EQ(block->bytes_per_sector, 512);
+	EXPECT_EQ(block->cluster_mask, 0);
+	EXPECT_EQ(block->cluster_shift, 0);
+	EXPECT_EQ(block->reserved_sectors, 1);
+	EXPECT_EQ(block->num_fats, 2);
+	EXPECT_EQ(block->root_entries, 224);
+	EXPECT_EQ(block->sectors_per_fat, 9);
+	EXPECT_EQ(block->first_root_sector, 19);
+	EXPECT_EQ(block->first_data_sector, 33);
+	EXPECT_EQ(block->max_cluster, 2848);
+	EXPECT_EQ(block->media_id, MediaId::Floppy1_44MB);
+}
+
+TEST_F(DriveParameterBlockTest, HddImage)
+{
+	write_hdd_image(P("hd20.img"), "HDDLABEL");
+	Mount("C " + P("hd20.img") + " -t hdd " + HddSizeOption);
+
+	const auto block = FindInChain('C');
+	ASSERT_TRUE(block);
+
+	// Sectors are relative to the start of the partition
+	EXPECT_EQ(block->bytes_per_sector, 512);
+	EXPECT_EQ(block->cluster_mask, 3);
+	EXPECT_EQ(block->cluster_shift, 2);
+	EXPECT_EQ(block->reserved_sectors, 1);
+	EXPECT_EQ(block->num_fats, 2);
+	EXPECT_EQ(block->root_entries, 512);
+	EXPECT_EQ(block->sectors_per_fat, 40);
+	EXPECT_EQ(block->first_root_sector, 81);
+	EXPECT_EQ(block->first_data_sector, 113);
+	EXPECT_EQ(block->max_cluster,
+	          (HddTotalSectors - HddSectorsPerTrack - 113) / 4 + 1);
+	EXPECT_EQ(block->media_id, MediaId::HardDisk);
+}
+
+TEST_F(DriveParameterBlockTest, FollowsDiskSwaps)
+{
+	write_floppy_image(P("large.img"), "LARGE");
+
+	// 720 KB floppy
+	create_blank_file(P("small.img"), 1440 * SectorSize);
+	write_fat_volume(P("small.img"),
+	                 {.first_sector        = 0,
+	                  .total_sectors       = 1440,
+	                  .sectors_per_cluster = 2,
+	                  .root_entries        = 112,
+	                  .sectors_per_fat     = 3,
+	                  .sectors_per_track   = 9,
+	                  .heads               = 2,
+	                  .media_descriptor    = 0xf9,
+	                  .is_fat16            = false},
+	                 "SMALL");
+
+	// MOUNT fits the list of images to the screen width, which isn't set as
+	// the tests don't initialise the video BIOS
+	real_writew(BIOSMEM_SEG, BIOSMEM_NB_COLS, 80);
+
+	Mount("A " + P("large.img") + " " + P("small.img") + " -t floppy");
+
+	auto block = FindInChain('A');
+	ASSERT_TRUE(block);
+	EXPECT_EQ(block->root_entries, 224);
+
+	DriveManager::CycleDisks(drive_index('A'), false);
+
+	block = FindInChain('A');
+	ASSERT_TRUE(block);
+	EXPECT_EQ(block->cluster_mask, 1);
+	EXPECT_EQ(block->cluster_shift, 1);
+	EXPECT_EQ(block->root_entries, 112);
+	EXPECT_EQ(block->sectors_per_fat, 3);
+	EXPECT_EQ(block->first_data_sector, 14);
+	EXPECT_EQ(block->max_cluster, 714);
+}
+
+TEST_F(DriveParameterBlockTest, DriveQueriesReturnBlocksOfTheChain)
+{
+	write_iso_image(P("cdrom.iso"), "CDROM");
+
+	Mount("C " + P("plain_dir"));
+	Mount("D " + P("cdrom.iso") + " -t iso");
+	ASSERT_TRUE(DriveAt('D'));
+
+	const auto c_block = FindInChain('C');
+	const auto z_block = FindInChain('Z');
+	ASSERT_TRUE(c_block);
+	ASSERT_TRUE(z_block);
+
+	EXPECT_EQ(QueryDrive('C'), c_block->address);
+	EXPECT_EQ(QueryDrive('Z'), z_block->address);
+
+	EXPECT_EQ(QueryDefaultDrive(), z_block->address);
+	ASSERT_TRUE(DOS_SetDrive(drive_index('C')));
+	EXPECT_EQ(QueryDefaultDrive(), c_block->address);
+
+	// CD-ROM and unmounted drives
+	EXPECT_FALSE(QueryDrive('D'));
+	EXPECT_FALSE(QueryDrive('E'));
+
+	UnmountHelper('C');
+	EXPECT_FALSE(QueryDrive('C'));
+}
+
+TEST_F(DriveParameterBlockTest, AllocationInfoPointsToMediaIdInBlock)
+{
+	Mount("A " + P("plain_dir"));
+	Mount("C " + P("plain_dir"));
+
+	for (const auto letter : {'A', 'C'}) {
+		SCOPED_TRACE(letter);
+
+		const auto block = FindInChain(letter);
+		ASSERT_TRUE(block);
+
+		reg_ah = 0x1c;
+		reg_dl = drive_index(letter) + 1;
+		CALLBACK_RunRealInt(0x21);
+
+		EXPECT_EQ(RealMake(SegValue(ds), reg_bx), block->address + 0x17);
+		EXPECT_EQ(real_readb(SegValue(ds), reg_bx),
+		          DriveAt(letter)->GetMediaByte());
+	}
+}
+
+TEST_F(DriveParameterBlockTest, SystemFileTableEntryPointsToBlock)
+{
+	Mount("C " + P("plain_dir"));
+
+	const auto block = FindInChain('C');
+	ASSERT_TRUE(block);
+
+	uint16_t handle = 0;
+	ASSERT_TRUE(DOS_OpenFile("C:\\README.TXT", OPEN_READ, &handle));
+
+	// Get the address of the system file table entry
+	reg_ax = 0x1216;
+	reg_bx = RealHandle(handle);
+	CALLBACK_RunRealInt(0x2f);
+
+	EXPECT_EQ(real_readd(SegValue(es), reg_di + 0x07), block->address);
+
+	EXPECT_TRUE(DOS_CloseFile(handle));
 }
 
 } // namespace
