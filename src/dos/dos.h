@@ -373,7 +373,8 @@ static_assert(sizeof(sDPB) == 33);
 // Returns the address of the drive's parameter block
 RealPt DOS_GetDriveParameterBlock(uint8_t drive);
 
-// Must be called whenever a drive gets mounted, unmounted, or swapped
+// Must be called whenever a drive gets mounted, unmounted, or swapped. Does
+// nothing after a guest OS has booted.
 void DOS_UpdateDriveParameterBlocks();
 
 /* Internal DOS Setup Programs */

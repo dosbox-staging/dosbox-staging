@@ -2784,6 +2784,7 @@ TEST_F(DriveParameterBlockTest, FollowsDiskSwaps)
 	auto block = FindInChain('A');
 	ASSERT_TRUE(block);
 	EXPECT_EQ(block->root_entries, 224);
+	EXPECT_EQ(block->media_id, 0xf0);
 
 	DriveManager::CycleDisks(drive_index('A'), false);
 
@@ -2795,6 +2796,92 @@ TEST_F(DriveParameterBlockTest, FollowsDiskSwaps)
 	EXPECT_EQ(block->sectors_per_fat, 3);
 	EXPECT_EQ(block->first_data_sector, 14);
 	EXPECT_EQ(block->max_cluster, 714);
+	EXPECT_EQ(block->media_id, 0xf9);
+}
+
+TEST_F(DriveParameterBlockTest, DiskSwapPreservesMemoryOfBootedGuest)
+{
+	write_floppy_image(P("first.img"), "FIRST");
+	write_floppy_image(P("second.img"), "SECOND");
+
+	real_writew(BIOSMEM_SEG, BIOSMEM_NB_COLS, 80);
+
+	Mount("A " + P("first.img") + " " + P("second.img") + " -t floppy");
+
+	const auto first_disk = DriveAt('A');
+	ASSERT_TRUE(first_disk);
+
+	constexpr PhysPt FirstBlockPointer = 0x826;
+	constexpr uint32_t GuestData       = 0xdeadbeef;
+
+	const auto block = RealToPhysical(
+	        DOS_GetDriveParameterBlock(drive_index('A')));
+
+	DOS_NotifyBooting();
+	mem_writed(FirstBlockPointer, GuestData);
+	mem_writed(block, GuestData);
+
+	DriveManager::CycleDisks(drive_index('A'), false);
+
+	EXPECT_NE(DriveAt('A'), first_disk);
+	EXPECT_EQ(mem_readd(FirstBlockPointer), GuestData);
+	EXPECT_EQ(mem_readd(block), GuestData);
+}
+
+TEST_F(DriveParameterBlockTest, InvalidMediaDescriptorInBootSector)
+{
+	constexpr auto MediaDescriptorOffset = 0x15;
+
+	write_hdd_image(P("hd20.img"), "HDDLABEL");
+	write_bytes(P("hd20.img"),
+	            HddSectorsPerTrack * SectorSize + MediaDescriptorOffset,
+	            Bytes(1, 0));
+
+	Mount("C " + P("hd20.img") + " -t hdd " + HddSizeOption);
+
+	const auto block = FindInChain('C');
+	ASSERT_TRUE(block);
+	EXPECT_EQ(block->media_id, MediaId::HardDisk);
+}
+
+TEST_F(DriveParameterBlockTest, DirectoryMountWithCustomSize)
+{
+	struct TestCase {
+		std::string size        = {};
+		int sectors_per_cluster = 0;
+		int max_cluster         = 0;
+	};
+
+	// The block can only describe clusters of up to 128 sectors, where the
+	// number of sectors is a power of two
+	const std::vector<TestCase> test_cases = {
+	        {       "512,63,16,16",  64,      16 * 63 / 64 + 1},
+	        { "512,127,16513,1700", 128, 16513 * 127 / 128 + 1},
+	        {   "512,32,1000,1000",  32,                  1001},
+	        {  "512,128,1000,1000", 128,                  1001},
+	        {  "512,255,1000,1000", 128,  1000 * 255 / 128 + 1},
+
+	        // Limited to the largest FAT16 volume
+	        {"512,255,65535,65535", 128,                 65525},
+
+	        // MOUNT truncates 256 sectors to zero
+	        {  "512,256,1000,1000",   1,                  1001},
+	};
+
+	for (const auto& test : test_cases) {
+		SCOPED_TRACE(test.size);
+
+		Mount("C " + P("plain_dir") + " -size " + test.size);
+
+		const auto block = FindInChain('C');
+		ASSERT_TRUE(block);
+
+		EXPECT_EQ(block->cluster_mask, test.sectors_per_cluster - 1);
+		EXPECT_EQ(1 << block->cluster_shift, test.sectors_per_cluster);
+		EXPECT_EQ(block->max_cluster, test.max_cluster);
+
+		UnmountHelper('C');
+	}
 }
 
 TEST_F(DriveParameterBlockTest, DriveQueriesReturnBlocksOfTheChain)

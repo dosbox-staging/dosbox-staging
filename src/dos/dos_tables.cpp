@@ -102,18 +102,33 @@ static VolumeLayout get_volume_layout(DOS_Drive& drive)
 	                     &num_clusters,
 	                     &free_clusters);
 
-	// MOUNT accepts zero sizes, so avoid dividing by them
-	VolumeLayout layout = {
-	        .bytes_per_sector = std::max<uint32_t>(bytes_per_sector, 1),
-	        .sectors_per_cluster = std::max<uint32_t>(sectors_per_cluster, 1),
-	        .reserved_sectors = 1,
-	        .num_fats         = 2,
-	        .root_entries     = 512,
-	        .num_clusters     = num_clusters};
+	constexpr uint32_t MaxSectorsPerCluster = 128;
+	constexpr uint32_t MaxFat12Clusters     = 4084;
+	constexpr uint32_t MaxFat16Clusters     = 65524;
 
-	constexpr auto MaxFat12Clusters = 4084;
+	// MOUNT accepts sizes that end up as zero, so avoid dividing by them
+	const auto drive_sectors_per_cluster = std::max<uint32_t>(sectors_per_cluster,
+	                                                          1);
 
-	const auto bits_per_entry = (num_clusters <= MaxFat12Clusters) ? 12 : 16;
+	// MOUNT accepts any cluster size, but FAT volumes need a power of two.
+	// Keep the total size the same by adjusting the number of clusters.
+	const auto fat_sectors_per_cluster = std::min(
+	        std::bit_ceil(drive_sectors_per_cluster), MaxSectorsPerCluster);
+
+	const auto total_sectors = num_clusters * drive_sectors_per_cluster;
+
+	const auto fat_clusters = std::min(total_sectors / fat_sectors_per_cluster,
+	                                   MaxFat16Clusters);
+
+	VolumeLayout layout = {.bytes_per_sector = std::max<uint32_t>(bytes_per_sector,
+	                                                              1),
+	                       .sectors_per_cluster = fat_sectors_per_cluster,
+	                       .reserved_sectors    = 1,
+	                       .num_fats            = 2,
+	                       .root_entries        = 512,
+	                       .num_clusters        = fat_clusters};
+
+	const auto bits_per_entry = (fat_clusters <= MaxFat12Clusters) ? 12 : 16;
 
 	// The first two FAT entries are reserved
 	const auto fat_bits = (layout.num_clusters + 2) * bits_per_entry;
@@ -121,6 +136,20 @@ static VolumeLayout get_volume_layout(DOS_Drive& drive)
 	layout.sectors_per_fat = ceil_udivide(fat_bits, layout.bytes_per_sector * 8);
 
 	return layout;
+}
+
+static uint8_t get_media_id(DOS_Drive& drive)
+{
+	// All floppy images are mounted with the media byte of 1.44 MB disks,
+	// so prefer the media descriptor of the actual volume
+	if (const auto fat_drive = dynamic_cast<const fatDrive*>(&drive)) {
+		const auto media_id = fat_drive->GetBootSector().mediadescriptor;
+
+		if (media_id == 0xf0 || media_id >= 0xf8) {
+			return media_id;
+		}
+	}
+	return drive.GetMediaByte();
 }
 
 // Uses physical writes because disks can be swapped at any time, even when a
@@ -169,7 +198,7 @@ static void write_drive_parameter_block(const uint8_t drive_num, const RealPt ne
 	phys_writew(block + offsetof(sDPB, max_cluster), max_cluster);
 	phys_writew(block + offsetof(sDPB, sectors_per_fat), layout.sectors_per_fat);
 	phys_writew(block + offsetof(sDPB, first_root_sector), first_root_sector);
-	phys_writeb(block + offsetof(sDPB, media_id), drive->GetMediaByte());
+	phys_writeb(block + offsetof(sDPB, media_id), get_media_id(*drive));
 }
 
 RealPt DOS_GetDriveParameterBlock(const uint8_t drive)
@@ -179,6 +208,11 @@ RealPt DOS_GetDriveParameterBlock(const uint8_t drive)
 
 void DOS_UpdateDriveParameterBlocks()
 {
+	// The memory of the blocks belongs to the guest OS once it has booted
+	if (DOS_IsGuestOsBooted()) {
+		return;
+	}
+
 	constexpr RealPt EndOfChain = 0xffffffff;
 
 	auto first = EndOfChain;

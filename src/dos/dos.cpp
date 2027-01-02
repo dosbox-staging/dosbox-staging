@@ -1786,6 +1786,8 @@ public:
 	{
 		const auto section = static_cast<SectionProp*>(sec);
 
+		is_guest_booted = false;
+
 		callback[0].Install(DOS_20Handler, CB_IRET, "DOS Int 20");
 		callback[0].Set_RealVec(0x20);
 
