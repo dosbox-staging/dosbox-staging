@@ -339,13 +339,7 @@ bool MOUNT::MountImageFat(MountParameters& params)
 	DriveManager::AppendFilesystemImages(drive_index(params.drive), fat_images);
 	DriveManager::InitializeDrive(drive_index(params.drive));
 
-	// Set the correct media byte in the table
-	// Each entry is 9 bytes, with the media byte at offset 0x00
-	constexpr auto DptEntrySize = 9;
-
-	mem_writeb(RealToPhysical(dos.tables.mediaid) +
-	                   drive_index(params.drive) * DptEntrySize,
-	           params.mediaid);
+	DOS_UpdateDriveParameterBlocks();
 
 	// Command uses dta so set it to our internal dta
 	RealPt save_dta = dos.dta();
@@ -446,9 +440,7 @@ bool MOUNT::MountImageIso(const MountParameters& params)
 	DriveManager::AppendFilesystemImages(drive_index(params.drive), iso_images);
 	DriveManager::InitializeDrive(drive_index(params.drive));
 
-	// Set the correct media byte in the table
-	mem_writeb(RealToPhysical(dos.tables.mediaid) + drive_index(params.drive) * 9,
-	           params.mediaid);
+	DOS_UpdateDriveParameterBlocks();
 
 	// If instructed, attach to IDE controller as ATAPI CD-ROM device
 	if (params.is_ide) {
@@ -1427,10 +1419,7 @@ void MOUNT::MountLocal(MountParameters& params, const std::string& local_path)
 	DriveManager::RegisterFilesystemImage(drive_index(params.drive), newdrive);
 	Drives.at(drive_index(params.drive)) = newdrive;
 
-	// Set the correct media byte in the table
-	mem_writeb(RealToPhysical(dos.tables.mediaid) +
-	                   (drive_index(params.drive)) * 9,
-	           newdrive->GetMediaByte());
+	DOS_UpdateDriveParameterBlocks();
 
 	if (params.type != MountType::Overlay) {
 		WriteOut(MSG_Get("PROGRAM_MOUNT_STATUS_2"),

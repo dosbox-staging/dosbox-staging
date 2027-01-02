@@ -1745,8 +1745,10 @@ bool DOS_GetAllocationInfo(uint8_t drive, uint16_t* _bytes_sector,
 	}
 	uint16_t _free_clusters;
 	Drives[drive]->AllocationInfo(_bytes_sector,_sectors_cluster,_total_clusters,&_free_clusters);
-	SegSet16(ds,RealSegment(dos.tables.mediaid));
-	reg_bx=RealOffset(dos.tables.mediaid+drive*9);
+
+	const auto dpb = DOS_GetDriveParameterBlock(drive);
+	SegSet16(ds, RealSegment(dpb));
+	reg_bx = RealOffset(dpb) + offsetof(sDPB, media_id);
 	return true;
 }
 

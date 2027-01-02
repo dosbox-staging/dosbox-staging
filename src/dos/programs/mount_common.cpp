@@ -37,7 +37,7 @@ std::string UnmountHelper(char umount)
 			case 2: return MSG_Get("MSCDEX_ERROR_MULTIPLE_CDROMS");
 		}
 		Drives[i_drive] = nullptr;
-		mem_writeb(RealToPhysical(dos.tables.mediaid)+i_drive*9,0);
+		DOS_UpdateDriveParameterBlocks();
 		if (i_drive == DOS_GetDefaultDrive()) {
 			DOS_SetDrive(ZDRIVE_NUM);
 		}

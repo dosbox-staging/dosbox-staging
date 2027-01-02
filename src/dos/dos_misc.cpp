@@ -106,7 +106,7 @@ static bool DOS_MultiplexFunctions(void) {
 				mem_writew(sftptr + sftofs + 0x05,
 				           0x40 | drive); // device info word
 				mem_writed(sftptr + sftofs + 0x07,
-				           RealMake(dos.tables.dpb, drive * 9)); // dpb of the drive
+				           DOS_GetDriveParameterBlock(drive)); // dpb of the drive
 				mem_writew(sftptr + sftofs + 0x0d,
 				           Files[reg_bx]->time); // packed file
 				                                 // time

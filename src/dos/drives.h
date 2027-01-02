@@ -223,8 +223,18 @@ public:
 	uint32_t appendCluster(uint32_t startCluster);
 	void deleteClustChain(uint32_t startCluster, uint32_t bytePos);
 	uint32_t getFirstFreeClust(void);
-	bool directoryBrowse(uint32_t dirClustNumber, direntry *useEntry, int32_t entNum, int32_t start=0);
-	bool directoryChange(uint32_t dirClustNumber, direntry *useEntry, int32_t entNum);
+	const bootstrap& GetBootSector() const
+	{
+		return bootbuffer;
+	}
+	uint32_t GetClusterCount() const
+	{
+		return CountOfClusters;
+	}
+	bool directoryBrowse(uint32_t dirClustNumber, direntry* useEntry,
+	                     int32_t entNum, int32_t start = 0);
+	bool directoryChange(uint32_t dirClustNumber, direntry* useEntry,
+	                     int32_t entNum);
 	std::shared_ptr<imageDisk> loadedDisk;
 	bool created_successfully;
 	uint32_t partSectOff;
